@@ -70,12 +70,25 @@ function app:applyShopBalance(value)
    local formatted=tostring(settings.shopBalance)
    repeat local count;formatted,count=formatted:gsub('^(%d+)(%d%d%d)','%1,%2');if count==0 then break end until false
    dialog.Balance.Text=formatted
+   if self.checkout.quote then
+    local insufficient=settings.shopBalance<self.checkout.quote.cost
+    dialog.Title.Text='Buy item'
+    dialog.Buy.Caption.Text='Buy';self.checkout.gui:SetAttribute('InsufficientBalance',insufficient)
+   end
   end
  end
  tell('Robux display applied');return settings.shopBalance
 end
 function app:resetShopBalance()
  return self:applyShopBalance(0)
+end
+function app:setShopPlus(on)
+ settings.shopPlus=on==true;save();return settings.shopPlus
+end
+function app:shopQuote(price)
+ local full=math.max(0,math.floor(tonumber(price)or 0))
+ local cost=settings.shopPlus and math.ceil(full*.9)or full
+ return {price=full,cost=cost,savings=full-cost,plus=settings.shopPlus==true}
 end
 local function initShop()
  local shop=initNative('ShopUI');app.initialized.GiftUI=true
@@ -87,7 +100,7 @@ end
 function app:openGift(key)
  initShop()
  local gift=type(key)=='table'and key or shopDefs.GiftByKey[key]
- assert(gift,'Shop gift missing');self.pendingGift=nil
+ assert(gift,'Shop gift missing');self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Select';self.lastBanner=nil
  return loadNative('GiftUI').Open(gift)
 end
 function app:shopCall(action,key,target)
@@ -98,8 +111,30 @@ function app:shopCall(action,key,target)
  for _,p in ipairs(P:GetPlayers())do if p.UserId==target then recipient=p;break end end
  if action=='pick'or action=='send'then
   if not recipient then return {ok=false,msg='This player is no longer in the server'}end
+  local window=nativeHud:FindFirstChild('GiftWindow')
+  local visible=window and window.Visible
+  local epoch=self.giftEpoch
+  local status=window and window:FindFirstChild('GiftStatus',true)
+  self.giftPhase='Checking'
+  if status then status.Text='CHECKING '..string.upper(recipient.DisplayName)..'...';status.TextColor3=Kit.C.gold end
+  local started=os.clock()
+  if not infoCache[gift.id]then
+   local ok,info=pcall(market.GetProductInfo,market,gift.id,Enum.InfoType.Product)
+   if ok and type(info)=='table'then infoCache[gift.id]=info end
+  end
+  if visible then task.wait(math.max(0,.65-(os.clock()-started)))end
+  if self.dead or epoch~=self.giftEpoch or visible and(not window.Parent or not window.Visible)then return {ok=false,msg='Gift closed'}end
+  if recipient.Parent~=P then return {ok=false,msg='This player left the server'}end
   self.pendingGift={key=key,id=gift.id,target=target,name=recipient.DisplayName}
-  if action=='send'then self:purchase(gift.id);return {ok=true,name=recipient.DisplayName}end
+  if action=='send'then
+   local voucher=Pets.VoucherOf(gift)
+   local field=voucher and voucher.field
+   if not field or(state[field]or 0)<1 then self.pendingGift=nil;return {ok=false,msg='No gift voucher available'}end
+   state[field]-=1;save();self.pendingGift=nil;self.giftPhase='Sent';closeWindows();loadNative('GiftUI').Sent({key=key,name=recipient.DisplayName});refreshNative()
+   return {ok=true,name=recipient.DisplayName}
+  end
+  self.giftPhase='Confirm'
+  if status then status.Text='CONFIRM THE PURCHASE TO SEND IT TO '..string.upper(recipient.DisplayName)end
   return {ok=true,name=recipient.DisplayName}
  elseif action=='voucher'then self.pendingGift={key=key,id=gift.id,voucher=true};return {ok=true}end
  return {ok=false,msg='Use Buy or Gift in the local Shop'}
@@ -125,30 +160,45 @@ function app:purchase(id)
  local gift=self.pendingGift and self.pendingGift.id==id and copied(self.pendingGift)or nil
  self.pendingGift=nil
  local amount=tonumber(info.PriceInRobux)or row.price
+ local quote=self:shopQuote(amount)
  local Assets=require(RS.Client.Assets)
  local icon=tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
- local data={productName=info.Name or row.name,resultText='Your purchase was successful!',balance=self:shopBalance(),price=amount,cost=amount,icon=icon,plusOffer=true}
+ local data={productName=info.Name or row.name,resultText='You have successfully bought '..(info.Name or row.name)..'.',balance=self:shopBalance(),price=quote.price,cost=quote.cost,icon=icon,plusOffer=not quote.plus,discountLabel=quote.plus and'Saving with Plus'or nil}
+ data.title='Buy item'
  data.onPlus=function()
-  -- The local Plus view never opens a real subscription purchase.
-  app.checkout.gui:SetAttribute('PlusOpened',true)
-  app.checkout.gui.Shade.Dialog.PlusText.Text='Save 10% with Roblox Plus'
-  tell('Roblox Plus · local display')
+  self:setShopPlus(true)
+  self.pendingGift=gift
+  self:purchase(id)
+  if self.render then self.render()end
  end
- local function cancel()closePrompt();self.lastPurchaseCancelled=true end
+ local function cancel()closePrompt();self.lastPurchaseCancelled=true;if gift then self.giftPhase='Cancelled'end end
  local function buy()
+  if self:shopBalance()<data.cost then
+   self.checkout.gui:SetAttribute('InsufficientBalance',true);self.checkout.gui.Shade.Dialog.Title.Text='Buy item';self.checkout.gui.Shade.Dialog.Buy.Caption.Text='Not enough Robux'
+   return false
+  end
   settings.shopBalance=math.max(0,self:shopBalance()-data.cost)
   settings.shopLog=settings.shopLog or{}
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
   self.lastPurchase={id=id,key=row.key,gift=gift};save()
-  if gift then
-   if gift.voucher then loadNative('GiftUI').Token({key=gift.key,voucher=true})
-   else loadNative('GiftUI').Sent({key=gift.key,name=gift.name})end
-  end
-  startPrompt(data,true,function()end,function()closePrompt()end)
+  if gift then self.giftPhase='Done'end
+  local completed=false
+  startPrompt(data,true,function()end,function()
+   if completed then return end;completed=true;closePrompt()
+   if gift then
+    closeWindows()
+    if gift.voucher then
+     local voucher=Pets.VoucherOf(shopDefs.GiftByKey[gift.key]);if voucher then state[voucher.field]=(state[voucher.field]or 0)+1;save();refreshNative()end
+     loadNative('GiftUI').Token({key=gift.key,voucher=true})
+    else loadNative('GiftUI').Sent({key=gift.key,name=gift.name})end
+    self.giftPhase='Sent'
+   end
+  end)
  end
  local prompt=startPrompt(data,false,buy,cancel)
+ prompt.quote=data
  -- Query only the selected product, rather than firing requests for the full shop.
  if not infoCache[id]then task.spawn(function()
   local ok,current=pcall(market.GetProductInfo,market,id,row.kind=='Pass'and id==row.id and Enum.InfoType.GamePass or Enum.InfoType.Product)
@@ -156,8 +206,16 @@ function app:purchase(id)
    infoCache[id]=current
    if app.checkout==prompt and prompt.gui.Parent then
     local dialog=prompt.gui.Shade.Dialog
-    data.price=tonumber(current.PriceInRobux)or data.price;data.cost=data.price
-    dialog.Product.Text=current.Name or row.name;dialog.Price.Text=tostring(data.price)
+    local full=tonumber(current.PriceInRobux)or data.price
+    local updated={price=full,cost=quote.plus and math.ceil(full*.9)or full}
+    data.price=updated.price;data.cost=updated.cost
+    dialog.Product.Text=current.Name or row.name;dialog.Price.Text=tostring(data.cost)
+    if dialog:FindFirstChild('OriginalPrice')then dialog.OriginalPrice.Text='<s>'..data.price..'</s>'end
+    if dialog:FindFirstChild('SavingsAmount')then dialog.SavingsAmount.Text=tostring(data.price-data.cost)..' with Plus'end
+    if dialog:FindFirstChild('DiscountSubtotalAmount',true)then
+     dialog:FindFirstChild('DiscountSubtotalAmount',true).Text=tostring(data.price);dialog:FindFirstChild('DiscountSavingsAmount',true).Text=tostring(data.price-data.cost);dialog:FindFirstChild('DiscountTotalAmount',true).Text=tostring(data.cost)
+    end
+    dialog.Title.Text='Buy item'
     if tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
    end
   end

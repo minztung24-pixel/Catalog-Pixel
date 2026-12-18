@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.2.1
+-- Anime Pixel Legends local catalog. v2.2.2
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.2.1',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.2.2',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -337,6 +337,13 @@ local function contextFor(name)
   options=table.clone(options or{})
   if options.skin==nil then options.skin=Defs.SkinShown(state,key)or false end
   return ctx.sprite(parent,key,evo,options)
+ end
+ if name=='ShopUI'then
+  local banner=c.banner
+  c.banner=function(title,description,...)
+   app.lastBanner={title=title,description=description}
+   if banner then return banner(title,description,...)end
+  end
  end
  c.hud=nativeHud;c.gui=nativeGui;c.hudScale=nativeScale
  c.hudRefs={heroesDots={}}
@@ -710,7 +717,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     local expanded=false
     local reducedMotion=Gui.ReducedMotionEnabled
     local previousSelection=Gui.SelectedObject
-    local height=completed and 236 or (q.plusOffer and 286 or (q.discountLabel and 344 or 264))
+    local height=completed and 236 or (q.plusOffer and 286 or (q.discountLabel and 286 or 264))
     local gui=Instance.new("ScreenGui")
     gui.Name="CatalogPixelCheckout";gui.ResetOnSpawn=false
     gui:SetAttribute("Simulation",true)
@@ -770,7 +777,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         return icon
     end
     local function robux(name,x,y,size)return symbol(name,"robux",x,y,size)end
-    local title=bold(label("Title",completed and "Purchase completed" or "Buy item",20,16,270,28,20))
+    local title=bold(label("Title",completed and "Purchase completed" or (q.title or "Buy item"),20,16,300,28,24))
     title.TextColor3=Color3.fromRGB(213,215,221)
     local close=button("Close","",404,8,40,40,function()self:cancel()end)
     close.BackgroundTransparency=1
@@ -788,7 +795,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         balance.FontFace=Font.new("rbxasset://fonts/families/BuilderSans.json",Enum.FontWeight.Medium)
         balance.TextXAlignment=Enum.TextXAlignment.Right
         local function alignBalance()
-            panel.BalanceIcon.Position=UDim2.fromOffset(398-balance.TextBounds.X-24,21)
+            panel.BalanceIcon.Position=UDim2.fromOffset(398-balance.TextBounds.X-24,18)
         end
         table.insert(connections,balance:GetPropertyChangedSignal("TextBounds"):Connect(alignBalance))
         alignBalance()
@@ -797,55 +804,53 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         icon.Position=UDim2.fromOffset(20,58);icon.Size=UDim2.fromOffset(72,72);icon.ZIndex=3
         if q.iconRectOffset then icon.ImageRectOffset=Vector2.new(table.unpack(q.iconRectOffset))end
         if q.iconRectSize then icon.ImageRectSize=Vector2.new(table.unpack(q.iconRectSize))end
-        bold(label("Product",q.productName,100,64,336,32,18))
+        bold(label("Product",q.productName,100,63,336,32,18))
         robux("PriceIcon",100,97,18)
         local amount=bold(label("Price",number(q.cost),123,92,160,28,18))
         if q.cost~=q.price then
             local old=label("OriginalPrice","<s>"..number(q.price).."</s>",123,92,140,28,15)
-            local function alignPrice()old.Position=UDim2.fromOffset(123+amount.TextBounds.X+8,92)end
+            local originalIcon=robux("OriginalPriceIcon",0,99,14);originalIcon.TextColor3=Color3.fromRGB(150,152,163)
+            local function alignPrice()local x=123+amount.TextBounds.X+8;originalIcon.Position=UDim2.fromOffset(x,99);old.Position=UDim2.fromOffset(x+18,92)end
             table.insert(connections,amount:GetPropertyChangedSignal("TextBounds"):Connect(alignPrice))
             alignPrice()
-            old.RichText=true;old.TextColor3=Color3.fromRGB(213,215,221)
+            old.RichText=true;old.TextColor3=Color3.fromRGB(150,152,163)
         end
         if q.discountLabel then
-            local row=Instance.new("Frame",panel)
-            row.Name="DiscountRow";row.Position=UDim2.fromOffset(20,154);row.Size=UDim2.fromOffset(416,56)
-            row.BackgroundColor3=Color3.fromRGB(32,34,39);row.BorderSizePixel=0;row.ZIndex=2
-            Instance.new("UICorner",row).CornerRadius=UDim.new(0,8)
-            symbol("DiscountIcon","roblox-plus",36,173,18)
-            bold(label("Discount",q.discountLabel,62,168,326,28,18))
-            local toggle=button("DiscountToggle","",0,0,416,56,function()self:toggleDiscount()end)
-            toggle.Parent=row;toggle.BackgroundTransparency=1;toggle.ZIndex=4
-            local arrow=label("DiscountArrow","chevron-small-down",390,168,32,28,16)
-            arrow.FontFace=iconFont;arrow.TextWrapped=false;arrow.AutoLocalize=false
-            arrow.TextXAlignment=Enum.TextXAlignment.Center
-            local function detail(name,text,x,y,w,strong)
-                local node=label(name,text,x,y,w,24,strong and 18 or 15)
+            local row=button("DiscountToggle","",20,220,416,46,function()self:toggleDiscount()end)
+            row.BackgroundTransparency=1
+            local outline=Instance.new("UIStroke",row);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+            symbol("DiscountIcon","roblox-plus",32,234,18)
+            local saving=bold(label("Discount","Saving",62,220,58,46,15))
+            robux("SavingsIcon",118,234,16)
+            bold(label("SavingsAmount",number(q.price-q.cost).." with Plus",140,220,230,46,15))
+            local arrow=symbol("DiscountArrow","chevron-small-down",384,231,24)
+            for _,name in ipairs({"DiscountIcon","Discount","SavingsIcon","SavingsAmount","DiscountArrow"})do panel[name].ZIndex=5 end
+            local function detail(name,text,value,y,strong)
+                local node=label(name,text,36,y,200,26,15)
                 if strong then bold(node)end
                 node.Visible=false;table.insert(discountParts,node)
-                return node
+                local row=Instance.new("Frame",panel)
+                row.Name=name.."Values";row.BackgroundTransparency=1;row.Position=UDim2.fromOffset(236,y);row.Size=UDim2.fromOffset(184,26);row.ZIndex=5
+                row.Visible=false;table.insert(discountParts,row)
+                local flow=Instance.new("UIListLayout",row)
+                flow.FillDirection=Enum.FillDirection.Horizontal;flow.HorizontalAlignment=Enum.HorizontalAlignment.Right;flow.VerticalAlignment=Enum.VerticalAlignment.Center;flow.SortOrder=Enum.SortOrder.LayoutOrder;flow.Padding=UDim.new(0,4)
+                local negative=value:sub(1,1)=="-"
+                if negative then
+                    local sign=label(name.."Sign","-",0,0,10,26,15);sign.Parent=row;sign.LayoutOrder=1
+                    value=value:gsub("^%-%s*","")
+                end
+                local currency=Instance.new("ImageLabel",row)
+                currency.Name=name.."Robux";currency.Image="rbxasset://textures/ui/common/robux@3x.png";currency.BackgroundTransparency=1;currency.Size=UDim2.fromOffset(16,16);currency.LayoutOrder=2;currency.ZIndex=6
+                local amount=label(name.."Amount",value,0,0,0,26,15)
+                amount.FontFace=Font.new("rbxasset://fonts/families/BuilderSans.json",strong and Enum.FontWeight.Bold or Enum.FontWeight.Medium)
+                amount.Parent=row;amount.AutomaticSize=Enum.AutomaticSize.X;amount.TextWrapped=false;amount.TextYAlignment=Enum.TextYAlignment.Center;amount.LayoutOrder=3;amount.ZIndex=6
             end
-            local function detailAmount(name,value,y,strong)
-                local node=detail(name,value,252,y,168,strong)
-                node.TextXAlignment=Enum.TextXAlignment.Right
-                robux(name.."Icon",0,y+5,14)
-                local image=panel[name.."Icon"];image.Visible=false;table.insert(discountParts,image)
-                local function align()image.Position=UDim2.fromOffset(420-node.TextBounds.X-20,y+5)end
-                table.insert(connections,node:GetPropertyChangedSignal("TextBounds"):Connect(align));align()
-            end
-            detail("DiscountSubtotal","Subtotal",36,216,200)
-            detailAmount("DiscountSubtotalAmount",number(q.price),216)
-            detail("DiscountSavings","Roblox Plus",36,244,200)
-            detailAmount("DiscountSavingsAmount","- "..number(q.price-q.cost),244)
-            local line=Instance.new("Frame",panel)
-            line.Name="DiscountDivider";line.Position=UDim2.fromOffset(36,276);line.Size=UDim2.fromOffset(384,1)
-            line.BackgroundColor3=Color3.fromRGB(87,89,98);line.BorderSizePixel=0;line.ZIndex=3
-            line.Visible=false;table.insert(discountParts,line)
-            detail("DiscountTotal","Total",36,288,200,true)
-            detailAmount("DiscountTotalAmount",number(q.cost),288,true)
+            detail("DiscountSubtotal","Subtotal",number(q.price),272)
+            detail("DiscountSavings","Roblox Plus","- "..number(q.price-q.cost),306)
+            detail("DiscountTotal","Total",number(q.cost),344,true)
         end
     end
-    local primary=button(completed and "OK" or "Buy",completed and "OK" or "Buy",20,height-(completed and 60 or (q.plusOffer and 116 or 86)),416,40,function()
+    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or (q.plusOffer or q.discountLabel)and 118 or 86),416,40,function()
         self:activate()
     end)
     if not completed then
@@ -860,19 +865,20 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     end
     primary.Interactable=false;primary.AutoButtonColor=false;primary.Selectable=false
     local terms
-    if not completed and not q.plusOffer then
+    if not completed and not q.plusOffer and not q.discountLabel then
         terms=label("Terms","Your payment method will be charged. Roblox <u>Terms of Use</u> apply.",20,height-39,416,24,13)
         terms.RichText=true;terms.TextColor3=Color3.fromRGB(188,190,200)
         terms.TextXAlignment=Enum.TextXAlignment.Center
     end
     if q.plusOffer and not completed then
         local plus=button("PlusOffer","",20,height-66,416,46,function()if q.onPlus then q.onPlus()end end)
-        plus.BackgroundColor3=Color3.fromRGB(32,34,39)
-        plus.MouseEnter:Connect(function()plus.BackgroundColor3=Color3.fromRGB(39,41,48)end)
-        plus.MouseLeave:Connect(function()plus.BackgroundColor3=Color3.fromRGB(32,34,39)end)
+        plus.BackgroundColor3=Color3.fromRGB(32,34,39);plus.BackgroundTransparency=1
+        local outline=Instance.new("UIStroke",plus);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        plus.MouseEnter:Connect(function()plus.BackgroundTransparency=0;plus.BackgroundColor3=Color3.fromRGB(39,41,48)end)
+        plus.MouseLeave:Connect(function()plus.BackgroundTransparency=1 end)
         symbol("PlusIcon","roblox-plus",32,height-52,18)
-        label("PlusText","Get 10% off with Roblox Plus",61,height-66,280,46,13)
-        local subscribe=label("Subscribe","<u>Subscribe</u>",338,height-66,84,46,13);subscribe.RichText=true
+        label("PlusText","Get 10% off with Roblox Plus",61,height-66,280,46,15)
+        local subscribe=label("Subscribe","<u>Subscribe</u>",338,height-66,84,46,15);subscribe.RichText=true
         for _,name in ipairs({"PlusIcon","PlusText","Subscribe"})do panel[name].ZIndex=plus.ZIndex+1 end
     end
     table.insert(connections,Input.InputBegan:Connect(function(input)
@@ -887,13 +893,11 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     function self:toggleDiscount()
         if completed or not q.discountLabel or submitted or destroyed or closingAge~=nil then return false end
         expanded=not expanded;gui:SetAttribute("DiscountExpanded",expanded)
-        height=expanded and 456 or 344
+        height=expanded and 408 or 286
         panel.Size=UDim2.fromOffset(456,height)
-        panel.DiscountRow.Size=UDim2.fromOffset(416,expanded and 168 or 56)
+        panel.DiscountToggle.Size=UDim2.fromOffset(416,expanded and 168 or 46)
         panel.DiscountArrow.Text=expanded and "chevron-small-up"or "chevron-small-down"
         for _,node in ipairs(discountParts)do node.Visible=expanded end
-        primary.Position=UDim2.fromOffset(20,height-86)
-        terms.Position=UDim2.fromOffset(20,height-39)
         fit()
         return true
     end
@@ -917,7 +921,10 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         if submitted or not self:ready()then return false end
         submitted=true
         primary.Interactable=false
-        if completed then onCancel()else onBuy()end
+        if completed then onCancel()else
+            local accepted=onBuy()
+            if accepted==false then submitted=false;primary.Interactable=true;return false end
+        end
         return true
     end
     function self:cancel()
@@ -1047,12 +1054,25 @@ function app:applyShopBalance(value)
    local formatted=tostring(settings.shopBalance)
    repeat local count;formatted,count=formatted:gsub('^(%d+)(%d%d%d)','%1,%2');if count==0 then break end until false
    dialog.Balance.Text=formatted
+   if self.checkout.quote then
+    local insufficient=settings.shopBalance<self.checkout.quote.cost
+    dialog.Title.Text='Buy item'
+    dialog.Buy.Caption.Text='Buy';self.checkout.gui:SetAttribute('InsufficientBalance',insufficient)
+   end
   end
  end
  tell('Robux display applied');return settings.shopBalance
 end
 function app:resetShopBalance()
  return self:applyShopBalance(0)
+end
+function app:setShopPlus(on)
+ settings.shopPlus=on==true;save();return settings.shopPlus
+end
+function app:shopQuote(price)
+ local full=math.max(0,math.floor(tonumber(price)or 0))
+ local cost=settings.shopPlus and math.ceil(full*.9)or full
+ return {price=full,cost=cost,savings=full-cost,plus=settings.shopPlus==true}
 end
 local function initShop()
  local shop=initNative('ShopUI');app.initialized.GiftUI=true
@@ -1064,7 +1084,7 @@ end
 function app:openGift(key)
  initShop()
  local gift=type(key)=='table'and key or shopDefs.GiftByKey[key]
- assert(gift,'Shop gift missing');self.pendingGift=nil
+ assert(gift,'Shop gift missing');self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Select';self.lastBanner=nil
  return loadNative('GiftUI').Open(gift)
 end
 function app:shopCall(action,key,target)
@@ -1075,8 +1095,30 @@ function app:shopCall(action,key,target)
  for _,p in ipairs(P:GetPlayers())do if p.UserId==target then recipient=p;break end end
  if action=='pick'or action=='send'then
   if not recipient then return {ok=false,msg='This player is no longer in the server'}end
+  local window=nativeHud:FindFirstChild('GiftWindow')
+  local visible=window and window.Visible
+  local epoch=self.giftEpoch
+  local status=window and window:FindFirstChild('GiftStatus',true)
+  self.giftPhase='Checking'
+  if status then status.Text='CHECKING '..string.upper(recipient.DisplayName)..'...';status.TextColor3=Kit.C.gold end
+  local started=os.clock()
+  if not infoCache[gift.id]then
+   local ok,info=pcall(market.GetProductInfo,market,gift.id,Enum.InfoType.Product)
+   if ok and type(info)=='table'then infoCache[gift.id]=info end
+  end
+  if visible then task.wait(math.max(0,.65-(os.clock()-started)))end
+  if self.dead or epoch~=self.giftEpoch or visible and(not window.Parent or not window.Visible)then return {ok=false,msg='Gift closed'}end
+  if recipient.Parent~=P then return {ok=false,msg='This player left the server'}end
   self.pendingGift={key=key,id=gift.id,target=target,name=recipient.DisplayName}
-  if action=='send'then self:purchase(gift.id);return {ok=true,name=recipient.DisplayName}end
+  if action=='send'then
+   local voucher=Pets.VoucherOf(gift)
+   local field=voucher and voucher.field
+   if not field or(state[field]or 0)<1 then self.pendingGift=nil;return {ok=false,msg='No gift voucher available'}end
+   state[field]-=1;save();self.pendingGift=nil;self.giftPhase='Sent';closeWindows();loadNative('GiftUI').Sent({key=key,name=recipient.DisplayName});refreshNative()
+   return {ok=true,name=recipient.DisplayName}
+  end
+  self.giftPhase='Confirm'
+  if status then status.Text='CONFIRM THE PURCHASE TO SEND IT TO '..string.upper(recipient.DisplayName)end
   return {ok=true,name=recipient.DisplayName}
  elseif action=='voucher'then self.pendingGift={key=key,id=gift.id,voucher=true};return {ok=true}end
  return {ok=false,msg='Use Buy or Gift in the local Shop'}
@@ -1102,30 +1144,45 @@ function app:purchase(id)
  local gift=self.pendingGift and self.pendingGift.id==id and copied(self.pendingGift)or nil
  self.pendingGift=nil
  local amount=tonumber(info.PriceInRobux)or row.price
+ local quote=self:shopQuote(amount)
  local Assets=require(RS.Client.Assets)
  local icon=tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
- local data={productName=info.Name or row.name,resultText='Your purchase was successful!',balance=self:shopBalance(),price=amount,cost=amount,icon=icon,plusOffer=true}
+ local data={productName=info.Name or row.name,resultText='You have successfully bought '..(info.Name or row.name)..'.',balance=self:shopBalance(),price=quote.price,cost=quote.cost,icon=icon,plusOffer=not quote.plus,discountLabel=quote.plus and'Saving with Plus'or nil}
+ data.title='Buy item'
  data.onPlus=function()
-  -- The local Plus view never opens a real subscription purchase.
-  app.checkout.gui:SetAttribute('PlusOpened',true)
-  app.checkout.gui.Shade.Dialog.PlusText.Text='Save 10% with Roblox Plus'
-  tell('Roblox Plus · local display')
+  self:setShopPlus(true)
+  self.pendingGift=gift
+  self:purchase(id)
+  if self.render then self.render()end
  end
- local function cancel()closePrompt();self.lastPurchaseCancelled=true end
+ local function cancel()closePrompt();self.lastPurchaseCancelled=true;if gift then self.giftPhase='Cancelled'end end
  local function buy()
+  if self:shopBalance()<data.cost then
+   self.checkout.gui:SetAttribute('InsufficientBalance',true);self.checkout.gui.Shade.Dialog.Title.Text='Buy item';self.checkout.gui.Shade.Dialog.Buy.Caption.Text='Not enough Robux'
+   return false
+  end
   settings.shopBalance=math.max(0,self:shopBalance()-data.cost)
   settings.shopLog=settings.shopLog or{}
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
   self.lastPurchase={id=id,key=row.key,gift=gift};save()
-  if gift then
-   if gift.voucher then loadNative('GiftUI').Token({key=gift.key,voucher=true})
-   else loadNative('GiftUI').Sent({key=gift.key,name=gift.name})end
-  end
-  startPrompt(data,true,function()end,function()closePrompt()end)
+  if gift then self.giftPhase='Done'end
+  local completed=false
+  startPrompt(data,true,function()end,function()
+   if completed then return end;completed=true;closePrompt()
+   if gift then
+    closeWindows()
+    if gift.voucher then
+     local voucher=Pets.VoucherOf(shopDefs.GiftByKey[gift.key]);if voucher then state[voucher.field]=(state[voucher.field]or 0)+1;save();refreshNative()end
+     loadNative('GiftUI').Token({key=gift.key,voucher=true})
+    else loadNative('GiftUI').Sent({key=gift.key,name=gift.name})end
+    self.giftPhase='Sent'
+   end
+  end)
  end
  local prompt=startPrompt(data,false,buy,cancel)
+ prompt.quote=data
  -- Query only the selected product, rather than firing requests for the full shop.
  if not infoCache[id]then task.spawn(function()
   local ok,current=pcall(market.GetProductInfo,market,id,row.kind=='Pass'and id==row.id and Enum.InfoType.GamePass or Enum.InfoType.Product)
@@ -1133,8 +1190,16 @@ function app:purchase(id)
    infoCache[id]=current
    if app.checkout==prompt and prompt.gui.Parent then
     local dialog=prompt.gui.Shade.Dialog
-    data.price=tonumber(current.PriceInRobux)or data.price;data.cost=data.price
-    dialog.Product.Text=current.Name or row.name;dialog.Price.Text=tostring(data.price)
+    local full=tonumber(current.PriceInRobux)or data.price
+    local updated={price=full,cost=quote.plus and math.ceil(full*.9)or full}
+    data.price=updated.price;data.cost=updated.cost
+    dialog.Product.Text=current.Name or row.name;dialog.Price.Text=tostring(data.cost)
+    if dialog:FindFirstChild('OriginalPrice')then dialog.OriginalPrice.Text='<s>'..data.price..'</s>'end
+    if dialog:FindFirstChild('SavingsAmount')then dialog.SavingsAmount.Text=tostring(data.price-data.cost)..' with Plus'end
+    if dialog:FindFirstChild('DiscountSubtotalAmount',true)then
+     dialog:FindFirstChild('DiscountSubtotalAmount',true).Text=tostring(data.price);dialog:FindFirstChild('DiscountSavingsAmount',true).Text=tostring(data.price-data.cost);dialog:FindFirstChild('DiscountTotalAmount',true).Text=tostring(data.cost)
+    end
+    dialog.Title.Text='Buy item'
     if tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
    end
   end
@@ -1303,7 +1368,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.2.1',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.2.2',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1524,7 +1589,9 @@ local function shopPage()
  local balance=box(page,app:shopBalance(),0,20,W-138,32);balance.Name='RobuxInput'
  local apply=button(page,'Apply',W-130,20,62,32,function()app:applyShopBalance(balance.Text);balance.Text=tostring(app:shopBalance())end,blue);apply.Name='ApplyRobux'
  local reset=button(page,'Reset',W-62,20,62,32,function()app:resetShopBalance();balance.Text=tostring(app:shopBalance())end);reset.Name='ResetRobux'
- button(page,'Open Shop',0,62,W,34,function()app:openShop()end,blue)
+ local half=(W-8)/2
+ button(page,'Open Shop',0,62,half,34,function()app:openShop()end,blue)
+ local plus=button(page,settings.shopPlus and'Plus: ON'or'Plus: OFF',half+8,62,half,34,function()app:setShopPlus(not settings.shopPlus);render()end,settings.shopPlus and blue or surface);plus.Name='RobloxPlusToggle'
  local nativeTabs={'gems','passes','bundles','skins','recolors'}
  local step=(W+5)/5
  for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,104,step-5,28,function()app:openShop(key)end)end

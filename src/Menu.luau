@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.2.1',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.2.2',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -282,7 +282,9 @@ local function shopPage()
  local balance=box(page,app:shopBalance(),0,20,W-138,32);balance.Name='RobuxInput'
  local apply=button(page,'Apply',W-130,20,62,32,function()app:applyShopBalance(balance.Text);balance.Text=tostring(app:shopBalance())end,blue);apply.Name='ApplyRobux'
  local reset=button(page,'Reset',W-62,20,62,32,function()app:resetShopBalance();balance.Text=tostring(app:shopBalance())end);reset.Name='ResetRobux'
- button(page,'Open Shop',0,62,W,34,function()app:openShop()end,blue)
+ local half=(W-8)/2
+ button(page,'Open Shop',0,62,half,34,function()app:openShop()end,blue)
+ local plus=button(page,settings.shopPlus and'Plus: ON'or'Plus: OFF',half+8,62,half,34,function()app:setShopPlus(not settings.shopPlus);render()end,settings.shopPlus and blue or surface);plus.Name='RobloxPlusToggle'
  local nativeTabs={'gems','passes','bundles','skins','recolors'}
  local step=(W+5)/5
  for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,104,step-5,28,function()app:openShop(key)end)end

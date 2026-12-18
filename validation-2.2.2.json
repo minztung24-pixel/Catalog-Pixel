@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "restoredTestSettings": true,
+  "version": "2.2.2",
+  "checks": {
+    "Gift Checking then Confirm before checkout": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native-sized title and outlined Plus offer": {
+      "ok": true,
+      "result": "true"
+    },
+    "Plus saves 19 on 199 and expands breakdown": {
+      "ok": true,
+      "result": "true"
+    },
+    "Insufficient display balance does not send gift": {
+      "ok": true,
+      "result": "true"
+    },
+    "Closing Gift during Checking does not open checkout": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "errors": []
+}

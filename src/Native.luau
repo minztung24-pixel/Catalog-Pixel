@@ -85,6 +85,13 @@ local function contextFor(name)
   if options.skin==nil then options.skin=Defs.SkinShown(state,key)or false end
   return ctx.sprite(parent,key,evo,options)
  end
+ if name=='ShopUI'then
+  local banner=c.banner
+  c.banner=function(title,description,...)
+   app.lastBanner={title=title,description=description}
+   if banner then return banner(title,description,...)end
+  end
+ end
  c.hud=nativeHud;c.gui=nativeGui;c.hudScale=nativeScale
  c.hudRefs={heroesDots={}}
  c.data=data;c.closeAll=closeWindows;c.toast=tell;c.refresh=function()if refreshNative then refreshNative()end end
