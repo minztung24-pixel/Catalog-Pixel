@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "restoredTestSettings": true,
+  "version": "2.2.1",
+  "checks": {
+    "Shop has Robux Apply and Reset controls": {
+      "ok": true,
+      "result": "true"
+    },
+    "Buy and Gift use applied balance and deduct locally": {
+      "ok": true,
+      "result": "true"
+    },
+    "Reset zero and applied balance persist across reload": {
+      "ok": true,
+      "result": "true"
+    },
+    "Join always uses account handle": {
+      "ok": true,
+      "result": "true"
+    },
+    "Every Shop card has native icon": {
+      "ok": true,
+      "result": "24"
+    }
+  },
+  "errors": []
+}

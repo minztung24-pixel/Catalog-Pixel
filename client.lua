@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.2.0
+-- Anime Pixel Legends local catalog. v2.2.1
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.2.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.2.1',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -1024,6 +1024,36 @@ function app:shopRows(filter)
  for _,row in ipairs(products)do if not filter or filter=='All'or row.kind==filter then table.insert(list,row)end end
  return list
 end
+function app:shopIcon(parent,row,size,position)
+ local Assets=require(RS.Client.Assets)
+ local art=row.def.art
+ local icon
+ if row.kind=='Gem'then icon=Kit.icon('pgem',parent,size,position,3)
+ elseif art and Assets.Id(art)~=''then
+  icon=make('ImageLabel',parent,{BackgroundTransparency=1,Image=Assets.Id(art),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromOffset(size,size),Position=position,ZIndex=3})
+ else icon=Kit.icon(row.def.icon or'h_bundle',parent,size,position,3)end
+ icon.Name='ProductIcon';return icon
+end
+function app:shopBalance()
+ return math.max(0,math.floor(tonumber(settings.shopBalance)or 51))
+end
+function app:applyShopBalance(value)
+ local n=tonumber((tostring(value):gsub('[,%s]','')))
+ assert(n and n==n and n>=0 and n<=9007199254740991,'Enter a valid Robux display amount')
+ settings.shopBalance=math.floor(n);save()
+ if self.checkout and self.checkout.gui.Parent and self.checkout.gui:GetAttribute('Phase')=='Confirm'then
+  local dialog=self.checkout.gui.Shade.Dialog
+  if dialog:FindFirstChild('Balance')then
+   local formatted=tostring(settings.shopBalance)
+   repeat local count;formatted,count=formatted:gsub('^(%d+)(%d%d%d)','%1,%2');if count==0 then break end until false
+   dialog.Balance.Text=formatted
+  end
+ end
+ tell('Robux display applied');return settings.shopBalance
+end
+function app:resetShopBalance()
+ return self:applyShopBalance(0)
+end
 local function initShop()
  local shop=initNative('ShopUI');app.initialized.GiftUI=true
  return shop
@@ -1040,6 +1070,7 @@ end
 function app:shopCall(action,key,target)
  local gift=shopDefs.GiftByKey[key]
  if not gift then return {ok=false,msg='Unknown gift'}end
+ initShop()
  local recipient
  for _,p in ipairs(P:GetPlayers())do if p.UserId==target then recipient=p;break end end
  if action=='pick'or action=='send'then
@@ -1074,7 +1105,7 @@ function app:purchase(id)
  local Assets=require(RS.Client.Assets)
  local icon=tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
- local data={productName=info.Name or row.name,resultText='Your purchase was successful!',balance=settings.shopBalance or 51,price=amount,cost=amount,icon=icon,plusOffer=true}
+ local data={productName=info.Name or row.name,resultText='Your purchase was successful!',balance=self:shopBalance(),price=amount,cost=amount,icon=icon,plusOffer=true}
  data.onPlus=function()
   -- The local Plus view never opens a real subscription purchase.
   app.checkout.gui:SetAttribute('PlusOpened',true)
@@ -1083,7 +1114,7 @@ function app:purchase(id)
  end
  local function cancel()closePrompt();self.lastPurchaseCancelled=true end
  local function buy()
-  settings.shopBalance=math.max(0,data.balance-data.cost)
+  settings.shopBalance=math.max(0,self:shopBalance()-data.cost)
   settings.shopLog=settings.shopLog or{}
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
@@ -1272,7 +1303,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.2.0',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.2.1',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1412,7 +1443,7 @@ function app:removeBot()
  localCall('Trade','cancel');tell('Bot removed')
 end
 function app:spawnBot(name)
- name=tostring(name):match('^%s*(.-)%s*$');assert(name~='','Enter a username')
+ name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
  settings.partner=name;settings.botLevel=nil;save()
  self.bot={name=name,id=-100};self:updateFriendBoost()
  if self.joinNotice then self.joinNotice:Destroy()end
@@ -1431,17 +1462,15 @@ function app:spawnBot(name)
   make('UICorner',notice,{CornerRadius=UDim.new(0,8)})
   avatar=make('ImageLabel',notice,{Name='Avatar',BackgroundTransparency=1,Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(12,12),Image='rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150'})
   make('UICorner',avatar,{CornerRadius=UDim.new(1,0)})
-  label=text(notice,name..' joined you',60,0,328,60,20);label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+  label=text(notice,'@'..name..' joined you',60,0,328,60,20);label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
  end
- if label then label.Text=name..' joined you'end
+ if label then label.Text='@'..name..' joined you'end
  self.joinNotice=notice
  task.spawn(function()
   local ok,id=pcall(P.GetUserIdFromNameAsync,P,name)
   if ok and app.bot and app.bot.name==name then
    app.bot.id=id
    if avatar and avatar.Parent then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end
-   local infoOk,infos=pcall(function()return game:GetService('UserService'):GetUserInfosByUserIdsAsync({id})end)
-   if infoOk and infos[1]and label and label.Parent then label.Text=infos[1].DisplayName..' joined you'end
   end
  end)
  task.delay(6,function()if notice.Parent then notice:Destroy()end end)
@@ -1491,21 +1520,26 @@ end
 function app:refreshDupePage()if category=='Dupe'and panel.Visible then render()end end
 local shopFilter='All'
 local function shopPage()
- button(page,'Open Shop',0,0,W,34,function()app:openShop()end,blue)
+ text(page,'Robux display',0,0,W,16,10)
+ local balance=box(page,app:shopBalance(),0,20,W-138,32);balance.Name='RobuxInput'
+ local apply=button(page,'Apply',W-130,20,62,32,function()app:applyShopBalance(balance.Text);balance.Text=tostring(app:shopBalance())end,blue);apply.Name='ApplyRobux'
+ local reset=button(page,'Reset',W-62,20,62,32,function()app:resetShopBalance();balance.Text=tostring(app:shopBalance())end);reset.Name='ResetRobux'
+ button(page,'Open Shop',0,62,W,34,function()app:openShop()end,blue)
  local nativeTabs={'gems','passes','bundles','skins','recolors'}
  local step=(W+5)/5
- for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,42,step-5,28,function()app:openShop(key)end)end
+ for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,104,step-5,28,function()app:openShop(key)end)end
  local filters={'All','Gem','Pass','Bundle'}
- for i,kind in ipairs(filters)do button(page,kind,(i-1)*(W+5)/4,78,(W-15)/4,28,function()shopFilter=kind;render()end,shopFilter==kind and blue or surface)end
- local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-262),Position=UDim2.fromOffset(0,116),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ for i,kind in ipairs(filters)do button(page,kind,(i-1)*(W+5)/4,140,(W-15)/4,28,function()shopFilter=kind;render()end,shopFilter==kind and blue or surface)end
+ local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-324),Position=UDim2.fromOffset(0,178),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(app:shopRows(shopFilter))do
   local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,86)})
   round(item)
-  text(item,row.name,8,0,W-24,32,12);text(item,'R$ '..(infoCache[row.id]and infoCache[row.id].PriceInRobux or row.price),8,36,90,40,12)
-  local half=(W-116)/2
-  button(item,'Buy',100,40,half,32,function()app:purchase(row.id)end,blue)
-  button(item,'Gift',108+half,40,half,32,function()app:openGift(row.gift.key)end,blue)
+  app:shopIcon(item,row,48,UDim2.fromOffset(8,18))
+  text(item,row.name,64,2,W-80,36,12);text(item,'R$ '..(infoCache[row.id]and infoCache[row.id].PriceInRobux or row.price),64,42,72,34,12)
+  local half=(W-154)/2
+  button(item,'Buy',138,42,half,32,function()app:purchase(row.id)end,blue)
+  button(item,'Gift',146+half,42,half,32,function()app:openGift(row.gift.key)end,blue)
  end
  tell('Shop · local preview')
 end

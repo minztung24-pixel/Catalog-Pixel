@@ -47,6 +47,36 @@ function app:shopRows(filter)
  for _,row in ipairs(products)do if not filter or filter=='All'or row.kind==filter then table.insert(list,row)end end
  return list
 end
+function app:shopIcon(parent,row,size,position)
+ local Assets=require(RS.Client.Assets)
+ local art=row.def.art
+ local icon
+ if row.kind=='Gem'then icon=Kit.icon('pgem',parent,size,position,3)
+ elseif art and Assets.Id(art)~=''then
+  icon=make('ImageLabel',parent,{BackgroundTransparency=1,Image=Assets.Id(art),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromOffset(size,size),Position=position,ZIndex=3})
+ else icon=Kit.icon(row.def.icon or'h_bundle',parent,size,position,3)end
+ icon.Name='ProductIcon';return icon
+end
+function app:shopBalance()
+ return math.max(0,math.floor(tonumber(settings.shopBalance)or 51))
+end
+function app:applyShopBalance(value)
+ local n=tonumber((tostring(value):gsub('[,%s]','')))
+ assert(n and n==n and n>=0 and n<=9007199254740991,'Enter a valid Robux display amount')
+ settings.shopBalance=math.floor(n);save()
+ if self.checkout and self.checkout.gui.Parent and self.checkout.gui:GetAttribute('Phase')=='Confirm'then
+  local dialog=self.checkout.gui.Shade.Dialog
+  if dialog:FindFirstChild('Balance')then
+   local formatted=tostring(settings.shopBalance)
+   repeat local count;formatted,count=formatted:gsub('^(%d+)(%d%d%d)','%1,%2');if count==0 then break end until false
+   dialog.Balance.Text=formatted
+  end
+ end
+ tell('Robux display applied');return settings.shopBalance
+end
+function app:resetShopBalance()
+ return self:applyShopBalance(0)
+end
 local function initShop()
  local shop=initNative('ShopUI');app.initialized.GiftUI=true
  return shop
@@ -63,6 +93,7 @@ end
 function app:shopCall(action,key,target)
  local gift=shopDefs.GiftByKey[key]
  if not gift then return {ok=false,msg='Unknown gift'}end
+ initShop()
  local recipient
  for _,p in ipairs(P:GetPlayers())do if p.UserId==target then recipient=p;break end end
  if action=='pick'or action=='send'then
@@ -97,7 +128,7 @@ function app:purchase(id)
  local Assets=require(RS.Client.Assets)
  local icon=tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
- local data={productName=info.Name or row.name,resultText='Your purchase was successful!',balance=settings.shopBalance or 51,price=amount,cost=amount,icon=icon,plusOffer=true}
+ local data={productName=info.Name or row.name,resultText='Your purchase was successful!',balance=self:shopBalance(),price=amount,cost=amount,icon=icon,plusOffer=true}
  data.onPlus=function()
   -- The local Plus view never opens a real subscription purchase.
   app.checkout.gui:SetAttribute('PlusOpened',true)
@@ -106,7 +137,7 @@ function app:purchase(id)
  end
  local function cancel()closePrompt();self.lastPurchaseCancelled=true end
  local function buy()
-  settings.shopBalance=math.max(0,data.balance-data.cost)
+  settings.shopBalance=math.max(0,self:shopBalance()-data.cost)
   settings.shopLog=settings.shopLog or{}
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
