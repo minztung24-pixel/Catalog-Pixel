@@ -1,0 +1,9 @@
+{
+  "version": "2.1.0",
+  "clientCommit": "315dcb3fbc0236a609ea275cc0063168a622de70",
+  "loaderCommit": "f939d7e93ea82c47106afcf4c47bc43133ed76e8",
+  "clientBlob": "3563cb95293b7b475c6746ee7b315b2112aa3379",
+  "loader": "https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.1.lua",
+  "runtimeChecks": 16,
+  "publicLoaderVerified": true
+}
