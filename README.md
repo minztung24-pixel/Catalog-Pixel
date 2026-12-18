@@ -1,23 +1,23 @@
-# Anime Pixel Legends Preview
+# Catalog Pixel
 
-Script riêng cho Anime Pixel Legends, gameId `10774764208`. Bản 1.0.1.
+Local catalog for Anime Pixel Legends. Version 2.0.0. The Shop tab is intentionally empty.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/main/load.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/load.lua"))()
 ```
 
-Chạy sau khi game tải xong HUD. Bản này dùng `decompile`, `debug.getupvalues`, `loadstring` và `setfenv` của client đang thử nghiệm để tạo một bản riêng của TradeUI gốc. Module Trade gốc nhận dữ liệu preview qua bộ điều phối riêng, các thao tác preview không gửi giao dịch lên server.
+Run after the game HUD loads. The client uses the current game's own Inventory, Heroes, Pets, Gear and Trade modules in an isolated local data context. Catalog actions do not grant server items, change real equipment, submit trades or provide a real friend bonus. Bot invitations and the Friends badge are local previews.
 
-- Units: lấy danh sách, sprite, độ hiếm từ client; tìm/lọc, chỉnh grade/level, Evo/Skin/Team, Spawn, thêm từng unit/hàng loạt, dupes, medals và yêu thích.
-- Items: Pet/Gear/Item từ dữ liệu gốc; thêm vào túi preview, cấp gear, chất lượng stat và khóa; xem bằng cell gốc của game.
-- Trade: dùng nguyên giao diện TradeUI của phiên game hiện tại, hai bên offer, xem stat, Ready/Cancel/X và bộ chọn Gear/Pet/Item. Có bảng điều khiển thu nhỏ và chọn tên từ danh sách người chơi. Fighter không được trade theo luật trong UI gốc.
-- More: chỉnh hiển thị level, unit level, hai loại gem, wave, XP và Best; Apply từng ô, Apply All, Reset HUD.
-- Shop để trống.
+- Drag the header to move the panel. P toggles it while not typing. The draggable CP logo also toggles it. The controller stays above native modals.
+- Units: separate quantities for Inventory copies and Heroes spawns. Native fighter inventory items are available for fighters which have such an item in the game. Extra Heroes copies are available for native grade upgrades.
+- Pets: Divine-first order, native S/A/B/C/D rolls, 0–5 stars, shiny toggle, all four Wish Dragon shiny forms or random form, quantity spawn and random pet spawn. Native Equip replaces the visible pet locally.
+- Gear: all native definitions, quantity spawn, Base/+10, X/S/A/B/C/D. Stats use native grade thresholds and random percentiles. Native Equip replaces a hero's displayed slot.
+- Items: native icons and quantity addition into Inventory.
+- Trade: named local bot, join notification, native incoming invite and Accept/Decline, native offer pickers for spawned gear/pets/items, Ready/Cancel.
+- More: local HUD display controls with reset.
 
-Đây là thay đổi và trình diễn trên client. Unit spawn hiển thị trong lớp preview riêng. Túi preview không cấp vật phẩm hoặc sát thương thật trên server. Bật Team lưu unit vào lựa chọn team preview; không đổi đội server. Danh sách người chơi đọc từ server đang tham gia; các offer của đối tác là dữ liệu preview do bạn chọn.
+Requires `decompile`, `debug.getupvalues`, `loadstring` and `setfenv` in the attached test client. Decompiled game source is read at runtime and is not included in this repository. Game updates can require adapter changes.
 
-Thiết lập/túi preview lưu tại `APLPreview-v1-<UserId>.json`. Loader lưu cache theo phiên bản. Nút X dọn preview và khôi phục các label HUD đã thay đổi.
+Local changes persist in `CatalogPixel-v2-<UserId>.json`. Existing v1 settings are migrated without changing the v1 file. The loader caches an exact version and pins its client to an immutable Git commit. X cleans the current preview and restores the real pet and edited HUD labels.
 
-Kiểm chứng phiên game hiện tại: danh sách 97 unit; mở TradeUI gốc, Ready đối tác, thêm gear vào offer, túi Gear/Pet/Unit và cả 7 trường HUD. [Kết quả](validation.json).
-
-Các thay đổi của game về module hoặc schema có thể cần cập nhật adapter. Skin chỉ có ảnh đúng khi game cung cấp sprite của unit đó; bản này không tạo sprite thay thế.
+[Validation](validation.json). Desktop input automation did not reliably deliver keyboard/drag events to this Roblox session; manual mouse/touch and P checks remain a validation limitation.

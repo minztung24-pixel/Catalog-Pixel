@@ -1,1 +1,124 @@
-{"bag":true,"tradeWidth":1582,"secret":true,"pets":28,"originalWidth":1582,"genuineDataPreserved":true,"nativeTrade":true,"ok":true,"phase":"complete","offers":1,"miniTrade":true,"units":97,"items":45,"hud":{"paidGems":{"ok":true,"result":"1"},"wave":{"ok":true,"result":"1"},"gems":{"ok":true,"result":"1"},"best":{"ok":true,"result":"1"},"unitLevel":{"ok":true,"result":"4"},"xp":{"ok":true,"result":"1"},"level":{"ok":true,"result":"1"}},"version":"1.0.1","shopEmpty":true,"gear":167,"divine":true,"partnerReady":true}
+{
+  "ok": true,
+  "finished": true,
+  "checks": {
+    "Inventory copies": {
+      "ok": true,
+      "result": "soulking"
+    },
+    "Trade invite": {
+      "ok": true,
+      "result": "true"
+    },
+    "Hero details and upgrade": {
+      "ok": true,
+      "result": "soulking"
+    },
+    "Gear rolls": {
+      "ok": true,
+      "result": "3006"
+    },
+    "Gear equip": {
+      "ok": true,
+      "result": "soulking"
+    },
+    "Pet native window": {
+      "ok": true,
+      "result": "4"
+    },
+    "Items catalog": {
+      "ok": true,
+      "result": "45"
+    },
+    "Pet catalog": {
+      "ok": true,
+      "result": "28"
+    },
+    "Native trade pickers": {
+      "ok": true,
+      "result": "true"
+    },
+    "Layers": {
+      "ok": true,
+      "result": "1000"
+    },
+    "Trade accept": {
+      "ok": true,
+      "result": "1"
+    },
+    "Pet equip": {
+      "ok": true,
+      "result": "p13"
+    },
+    "Wish Dragon variants": {
+      "ok": true,
+      "result": "4"
+    },
+    "Heroes copies and native window": {
+      "ok": true,
+      "result": "soulking"
+    },
+    "Gear catalog": {
+      "ok": true,
+      "result": "167"
+    },
+    "Gear native window": {
+      "ok": true,
+      "result": "3"
+    },
+    "Unit catalog": {
+      "ok": true,
+      "result": "97"
+    },
+    "Pet rolls": {
+      "ok": true,
+      "result": "140"
+    }
+  },
+  "loaded": "2.0.0",
+  "started": true,
+  "errors": [],
+  "persistence": {
+    "restored": {
+      "dupes": true,
+      "petId": true,
+      "equip": true,
+      "gear": true,
+      "lv": true,
+      "petBag": true,
+      "owned": true
+    },
+    "layers": {
+      "script": 1000,
+      "native": 800
+    },
+    "errors": [],
+    "ok": true,
+    "globalApp": "function"
+  },
+  "manualInput": "Desktop automation did not reliably deliver drag/keyboard events in this Roblox session; manual mouse/touch/P checks remain unverified.",
+  "displayOrder": {
+    "visible": true,
+    "version": "2.0.0",
+    "errors": [],
+    "order": [
+      {
+        "order": 1,
+        "name": "Row_pet_dragon",
+        "y": 264.0400085449219
+      },
+      {
+        "order": 2,
+        "name": "Row_pet_queen",
+        "y": 334.0400085449219
+      },
+      {
+        "order": 3,
+        "name": "Row_pet_bj_ten",
+        "y": 404.0400085449219
+      }
+    ],
+    "ok": true,
+    "scriptAboveNative": true
+  }
+}

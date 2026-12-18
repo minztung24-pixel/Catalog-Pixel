@@ -1,0 +1,166 @@
+-- Anime Pixel Legends local catalog. v2.0.0
+local P=game:GetService('Players')
+local player=P.LocalPlayer
+local RS=game:GetService('ReplicatedStorage')
+local H=game:GetService('HttpService')
+local input=game:GetService('UserInputService')
+assert(game.GameId==10774764208,'Open the supported game before running Catalog Pixel')
+local env=getgenv()
+if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
+for _,old in ipairs(player.PlayerGui:GetChildren())do
+ if old.Name=='APLPreview'or old.Name=='APLNativePreview'then old:Destroy()end
+end
+local Defs=require(RS.Shared.Defs)
+local Equip=require(RS.Shared.Equip)
+local Pets=require(RS.Shared.Pets)
+local function copied(v,seen)
+ if type(v)~='table'then return v end
+ seen=seen or{};if seen[v]then return seen[v]end
+ local result={};seen[v]=result
+ for k,z in pairs(v)do result[k]=copied(z,seen)end
+ return result
+end
+local function findContext(module)
+ local seen={}
+ local function scan(f,depth)
+  if type(f)~='function'or seen[f]or depth>5 then return end;seen[f]=true
+  for _,v in pairs(debug.getupvalues(f))do
+   if type(v)=='table'and v.data and(v.hud or v.units)then return v end
+   if type(v)=='function'then local found=scan(v,depth+1);if found then return found end end
+  end
+ end
+ for _,f in pairs(require(module))do local c=scan(f,0);if c then return c end end
+end
+local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
+local app={version='2.0.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={}}
+env.APLPreview=app
+local baseline=copied(ctx.data())
+local state=copied(baseline)
+local settingsPath='CatalogPixel-v2-'..player.UserId..'.json'
+local settings={schema=2,patch={},removed={},hud={},partner='',botLevel=50}
+local function readSettings(path)
+ if type(readfile)~='function'then return end
+ local ok,v=pcall(function()return H:JSONDecode(readfile(path))end)
+ if ok and type(v)=='table'then return v end
+end
+local saved=readSettings(settingsPath)
+if saved and saved.schema==2 then settings=saved
+else
+ local legacy=readSettings('APLPreview-v1-'..player.UserId..'.json')
+ if legacy then
+  settings.hud=legacy.hud or{};settings.partner=legacy.partner or''
+  settings.patch={owned={},lv={},evo={},dupes={},gear=legacy.gear or{},petBag={}}
+  for k,v in pairs(legacy.units or{})do
+   if Defs.Chars[k]then settings.patch.owned[k]=v.stars or 0;settings.patch.lv[k]=v.level or 1;settings.patch.evo[k]=v.evo==true;settings.patch.dupes[k]=v.dupes or 0 end
+  end
+  for id,v in pairs(legacy.pets or{})do
+   if Pets.Defs[v.k]then v=copied(v);if type(v.s)~='table'then v.s=Pets.CleanRoll(v.k,{})end
+    if type(v.sh)=='boolean'then v.sh=v.sh and Pets.SHINY_ON or nil end
+    settings.patch.petBag[id]=v
+   end
+  end
+  for k,n in pairs(legacy.items or{})do local def=Pets.Stack[k];if def then settings.patch[def.field]=(baseline[def.field]or 0)+n end end
+ end
+end
+for k,v in pairs(settings.patch or{})do
+ if type(v)=='table'then state[k]=state[k]or{};for id,item in pairs(v)do state[k][id]=copied(item)end
+ else state[k]=v end
+end
+for k,v in pairs(settings.removed or{})do
+ if type(v)=='table'and type(state[k])=='table'then for _,id in ipairs(v)do state[k][id]=nil end
+ elseif v==true then state[k]=nil end
+end
+for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','teamSlots'})do state[k]=state[k]or{}end
+local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite'}
+for _,def in pairs(Pets.Stack)do table.insert(tracked,def.field)end
+local function same(a,b)
+ if type(a)~=type(b)then return false end
+ if type(a)~='table'then return a==b end
+ for k,v in pairs(a)do if not same(v,b[k])then return false end end
+ for k in pairs(b)do if a[k]==nil then return false end end
+ return true
+end
+local function save()
+ settings.patch={};settings.removed={}
+ for _,k in ipairs(tracked)do
+  local v,b=state[k],baseline[k]
+  if type(v)=='table'then
+   local diff,removed={},{}
+   for id,item in pairs(v)do if not same(item,type(b)=='table'and b[id]or nil)then diff[id]=copied(item)end end
+   if type(b)=='table'then for id in pairs(b)do if v[id]==nil then table.insert(removed,id)end end end
+   if next(diff)then settings.patch[k]=diff end
+   if #removed>0 then settings.removed[k]=removed end
+  elseif v~=b then if v==nil then settings.removed[k]=true else settings.patch[k]=v end end
+ end
+ if type(writefile)=='function'then local ok,err=pcall(writefile,settingsPath,H:JSONEncode(settings));if not ok then table.insert(app.errors,tostring(err))end end
+end
+local function data()return state end
+local status
+local function tell(s)if status then status.Text=tostring(s)end end
+local function make(class,parent,props)
+ local n=Instance.new(class);for k,v in pairs(props or{})do n[k]=v end;n.Parent=parent;return n
+end
+local gui=make('ScreenGui',player.PlayerGui,{Name='APLPreview',ResetOnSpawn=false,DisplayOrder=1000,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+local nativeGui=make('ScreenGui',player.PlayerGui,{Name='APLNativePreview',ResetOnSpawn=false,DisplayOrder=800,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+app.gui=gui;app.nativeGui=nativeGui
+local nativeHud=make('Frame',nativeGui,{Name='HUD',Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+local originalScreen=ctx.hud:FindFirstAncestorOfClass('ScreenGui')
+if originalScreen then nativeGui.ScreenInsets=originalScreen.ScreenInsets;nativeGui.IgnoreGuiInset=originalScreen.IgnoreGuiInset;gui.ScreenInsets=originalScreen.ScreenInsets;gui.IgnoreGuiInset=originalScreen.IgnoreGuiInset end
+local nativeScale=make('UIScale',nativeHud,{Scale=1})
+local sourceScale=ctx.hud:FindFirstChildOfClass('UIScale')
+local function syncNativeLayout()
+ nativeHud.Size=ctx.hud.Size;nativeHud.Position=ctx.hud.Position;nativeHud.AnchorPoint=ctx.hud.AnchorPoint
+ nativeScale.Scale=sourceScale and sourceScale.Scale or 1
+end
+syncNativeLayout()
+for _,property in ipairs({'Size','Position','AnchorPoint'})do table.insert(app.connections,ctx.hud:GetPropertyChangedSignal(property):Connect(syncNativeLayout))end
+if sourceScale then table.insert(app.connections,sourceScale:GetPropertyChangedSignal('Scale'):Connect(syncNativeLayout))end
+local function amount(v)return math.clamp(math.floor(tonumber(v)or 1),1,9999)end
+local function qualityRange(grades,id)
+ for i,g in ipairs(grades)do if g.id==id then return g.min,(grades[i-1]and grades[i-1].min or 1)end end
+ error('Unknown quality: '..tostring(id))
+end
+local function rollGear(key,grade,level)
+ local def=assert(Equip.Defs[key]);local lo,hi=qualityRange(Equip.Grades,grade)
+ local stats={}
+ -- One random percentile per piece keeps every stat inside the requested native grade.
+ local q=grade=='X'and 1 or lo+(hi-lo)*(.08+math.random()*.84)
+ for _,stat in ipairs(def.stats)do local low,high=Equip.RollRange(key,stat);stats[stat]=low+(high-low)*q end
+ if grade=='X'then stats.x=1 end
+ local item={t=key,r=def.r,l=level,s=stats}
+ assert(Equip.Grade(item).id==grade,'Native gear grade mismatch')
+ return item
+end
+local function rollPet(key,grade,stars,shiny,form)
+ local def=assert(Pets.Defs[key]);local lo,hi=qualityRange(Pets.Grades,grade)
+ local q=lo+(hi-lo)*(.12+math.random()*.76)
+ local stats=Pets.NewRoll(key,function()return q end)
+ local sh
+ if shiny and def.canShiny then
+  local selectedForm=def.shinyForms and(form=='Random'and math.random(def.shinyForms)or math.clamp(tonumber(form)or 1,1,def.shinyForms))or true
+  sh=Pets.ShOfForm(selectedForm)
+ end
+ assert(Pets.Grade(key,stats).id==grade,'Native pet grade mismatch')
+ return {k=key,s=stats,st=stars,sh=sh}
+end
+local opts={bagAmount=1,spawnAmount=1,amount=1,quality='S',stars=5,shiny=false,form='Random',gearLevel=0}
+function app:addUnitCopies(key,n)
+ local def=assert(Pets.UnitStacks[key],'This fighter has no inventory item in the game; use Spawn')
+ state[def.field]=(state[def.field]or 0)+amount(n);save();tell('Added copies to Inventory');return state[def.field]
+end
+function app:spawnUnit(key,n)
+ assert(Defs.Chars[key]);n=amount(n)
+ if state.owned[key]==nil then state.owned[key]=0;state.lv[key]=1;state.evo[key]=Defs.Chars[key].born==true;n-=1 end
+ state.dupes[key]=(state.dupes[key]or 0)+n;save();tell('Spawned in Heroes');return state.dupes[key]
+end
+function app:add(kind,key,n)
+ n=amount(n or opts.amount);local ids={}
+ if kind=='Units'then self:spawnUnit(key,n)
+ elseif kind=='Gear'then
+  for _=1,n do local id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,opts.quality,opts.gearLevel);table.insert(ids,id)end
+ elseif kind=='Pet'then
+  for _=1,n do local item=rollPet(key,opts.quality,opts.stars,opts.shiny,opts.form);local id=Pets.Add(state,key,item.s,item.st,item.sh);table.insert(ids,id)end
+ else local def=assert(Pets.Stack[key]);state[def.field]=(state[def.field]or 0)+n end
+ save();tell('Added '..n..' '..key);return ids
+end
+app.data=data;app.settings=settings;app.options=opts;app.rollGear=rollGear;app.rollPet=rollPet
