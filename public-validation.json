@@ -1,7 +1,9 @@
 {
-  "bytes": 63681,
-  "version": "2.1.0",
+  "bytes": 101393,
+  "plusVisible": true,
+  "version": "2.2.0",
   "errors": [],
+  "ok": true,
   "layout": "Mini",
-  "ok": true
+  "nativeProducts": 24
 }

@@ -1,0 +1,15 @@
+{
+  "version": "2.2.0",
+  "clientCommit": "8217b06aa0bd3e82ff050429aea3be1ce2486a06",
+  "loaderCommit": "b2535f2896c70d7b865b74905183da08ca85ab22",
+  "clientBlob": "fc41f8e77effc96236ec6c5e98671abb2ac36fe6",
+  "loader": "https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.2.lua",
+  "runtimeChecks": 26,
+  "publicLoaderVerified": true,
+  "performance": {
+    "batchAdds": 100,
+    "batchWrites": 1,
+    "hiddenWindowRefreshes": 0,
+    "catalogPageSize": 16
+  }
+}
