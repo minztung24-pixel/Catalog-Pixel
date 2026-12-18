@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v1.0.0
+-- Anime Pixel Legends local catalog. v1.0.1
 local P=game:GetService('Players');local player=P.LocalPlayer;local RS=game:GetService('ReplicatedStorage');local H=game:GetService('HttpService')
 assert(game.GameId==10774764208,'Open Anime Pixel Legends before running this loader')
 local env=getgenv();if env.APLPreview then env.APLPreview:close()end
@@ -8,7 +8,7 @@ local Kit=require(RS.Client.UIKit);local liveTrade=require(RS.Client.TradeUI)
 local ctx
 for _,v in pairs(debug.getupvalues(liveTrade.Show))do if type(v)=='table'and v.hud and v.sprite and v.data then ctx=v;break end end
 assert(ctx,'Native UI is still loading; run again when the lobby is ready')
-local app={version='1.0.0',connections={},spawned={},bag={owned={},gear={},petBag={}},hudValues={},dead=false}
+local app={version='1.0.1',connections={},spawned={},bag={owned={},gear={},petBag={}},hudValues={},dead=false}
 env.APLPreview=app
 local settingsPath='APLPreview-v1-'..player.UserId..'.json';local settings={units={},gear={},pets={},items={},hud={},partner='',evo=true,skin=false,team=false}
 if type(readfile)=='function'then local ok,value=pcall(function()return H:JSONDecode(readfile(settingsPath))end);if ok and type(value)=='table'and value.schema==1 then for k in pairs(settings)do if typeof(value[k])==typeof(settings[k])then settings[k]=value[k]end end end end
@@ -17,6 +17,17 @@ local function make(class,parent,props)local n=Instance.new(class);for k,v in pa
 local gui=make('ScreenGui',player.PlayerGui,{Name='APLPreview',ResetOnSpawn=false,DisplayOrder=70,ZIndexBehavior=Enum.ZIndexBehavior.Sibling});app.gui=gui
 local nativeGui=make('ScreenGui',player.PlayerGui,{Name='APLNativePreview',ResetOnSpawn=false,DisplayOrder=75,ZIndexBehavior=Enum.ZIndexBehavior.Sibling});app.nativeGui=nativeGui
 local nativeHud=make('Frame',nativeGui,{Name='HUD',Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+local originalScreen=ctx.hud:FindFirstAncestorOfClass('ScreenGui')
+if originalScreen then nativeGui.ScreenInsets=originalScreen.ScreenInsets;nativeGui.IgnoreGuiInset=originalScreen.IgnoreGuiInset end
+local nativeScale=make('UIScale',nativeHud,{Scale=1})
+local sourceScale=ctx.hud:FindFirstChildOfClass('UIScale')
+local function syncNativeLayout()
+ nativeHud.Size=ctx.hud.Size;nativeHud.Position=ctx.hud.Position;nativeHud.AnchorPoint=ctx.hud.AnchorPoint
+ nativeScale.Scale=sourceScale and sourceScale.Scale or 1
+end
+syncNativeLayout()
+for _,property in ipairs({'Size','Position','AnchorPoint'})do table.insert(app.connections,ctx.hud:GetPropertyChangedSignal(property):Connect(syncNativeLayout))end
+if sourceScale then table.insert(app.connections,sourceScale:GetPropertyChangedSignal('Scale'):Connect(syncNativeLayout))end
 local function copied(value,seen)if type(value)~='table'then return value end;seen=seen or{};if seen[value]then return seen[value]end;local result={};seen[value]=result;for k,v in pairs(value)do result[k]=copied(v,seen)end;return result end
 local function data()local d=copied(ctx.data());d.owned=d.owned or{};d.lv=d.lv or{};d.evo=d.evo or{};d.gear=d.gear or{};d.petBag=d.petBag or{};for k,v in pairs(app.bag.owned)do d.owned[k]=v.stars or 0;d.lv[k]=v.level;d.evo[k]=v.evo end;for k,v in pairs(app.bag.gear)do d.gear[k]=v end;for k,v in pairs(app.bag.petBag)do d.petBag[k]=v end;for k,v in pairs(settings.items)do local def=Pets.Stack[k];if def and def.field then d[def.field]=(d[def.field]or 0)+v end end;return d end
 local status;local function tell(s)if status then status.Text=tostring(s)end end
@@ -67,7 +78,7 @@ local scale=make('UIScale',panel,{Scale=1});local function resize()local size=wo
 local function text(parent,value,x,y,w,h,size)local n=make('TextLabel',parent,{Text=value,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=Color3.new(1,1,1),TextSize=size or 14,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true});return n end
 local function button(parent,value,x,y,w,h,callback,color)local b=make('TextButton',parent,{Text=value,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=color or blue,TextColor3=Color3.new(1,1,1),Font=Enum.Font.GothamBold,TextSize=13,AutoButtonColor=true});round(b);b.Activated:Connect(function()local ok,why=pcall(callback);if not ok then tell(why)end end);return b end
 local function box(parent,value,x,y,w,h)local b=make('TextBox',parent,{Text=tostring(value),Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=Color3.fromRGB(31,36,48),TextColor3=Color3.new(1,1,1),Font=Enum.Font.Gotham,TextSize=14,ClearTextOnFocus=false});round(b);return b end
-text(panel,'ANIME PIXEL LEGENDS',18,8,390,30,18);text(panel,'Catalog v1.0.0 · Local preview',18,37,390,20,11)
+text(panel,'ANIME PIXEL LEGENDS',18,8,390,30,18);text(panel,'Catalog v1.0.1 · Local preview',18,37,390,20,11)
 local collapsed=false
 button(panel,'—',470,12,38,32,function()collapsed=not collapsed;for _,n in ipairs(panel:GetChildren())do if n:IsA('GuiObject')and n.Position.Y.Offset>=65 then n.Visible=not collapsed end end;panel.Size=UDim2.fromOffset(570,collapsed and 65 or 690)end)
 button(panel,'X',516,12,36,32,function()app:close()end,Color3.fromRGB(159,57,67))

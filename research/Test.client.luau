@@ -13,6 +13,11 @@ local ok,why=xpcall(function()
  local equip=require(game.ReplicatedStorage.Shared.Equip);local gear=next(equip.Defs)
  app:add('Gear',gear,false);app:add('Pet',next(require(game.ReplicatedStorage.Shared.Pets).Defs),false)
  local state=app:openTrade('Preview Partner');app:partnerReady()
+ task.wait(.2)
+ local real=game.Players.LocalPlayer.PlayerGui.RollBrawl.HUD.Trade.panel
+ local shown=app.nativeGui.HUD.Trade.panel
+ r.tradeWidth=shown.AbsoluteSize.X;r.originalWidth=real.AbsoluteSize.X
+ assert((shown.AbsoluteSize-real.AbsoluteSize).Magnitude<1,'Trade scale differs from native HUD')
  local id=next(app.data().gear);app:offer('gear',id,false)
  r.nativeTrade=app.nativeGui.HUD:FindFirstChild('Trade')~=nil;r.partnerReady=state.themReady;r.offers=#state.you.gear
  assert(r.nativeTrade and r.partnerReady and r.offers==1)

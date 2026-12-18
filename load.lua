@@ -1,4 +1,4 @@
-local version='1.0.0'
+local version='1.0.1'
 local path='apl-preview-client-'..version..'.lua'
 local source,chunk
 if type(readfile)=='function'then local ok,value=pcall(readfile,path);if ok then source=value;chunk=loadstring(source,'APL Preview')end end

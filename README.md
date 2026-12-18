@@ -1,6 +1,6 @@
 # Anime Pixel Legends Preview
 
-Script riêng cho Anime Pixel Legends, gameId `10774764208`. Bản 1.0.0.
+Script riêng cho Anime Pixel Legends, gameId `10774764208`. Bản 1.0.1.
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/main/load.lua"))()
