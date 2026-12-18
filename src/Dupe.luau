@@ -1,0 +1,95 @@
+local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
+local skinFields={fskin=true,fskinUn=true,skin=true,petSkinOn=true,petSkinHide=true}
+local stackGroups={}
+for key in pairs(Pets.UnitStacks)do local d=Pets.UnitStacks[key];stackGroups[d.field]='Units'end
+for key,d in pairs(Pets.Stack)do
+ if not stackGroups[d.field]then stackGroups[d.field]='Item'end
+ if key:match('^psk_')or key:match('^fsk_')then stackGroups[d.field]='Skin'end
+end
+local function resetField(key)state[key]=copied(baseline[key])end
+local function detachItem(kind,id)
+ if kind=='gear'then
+  state.gear[id]=nil
+  for hero,slots in pairs(state.equip)do for slot,value in pairs(slots)do if value==id then slots[slot]=(baseline.equip and baseline.equip[hero]or{})[slot]or''end end end
+ else
+  state.petBag[id]=nil
+  for _,field in ipairs({'petSkinOn','petSkinHide'})do if state[field]then state[field][id]=nil end end
+  if state.petId==id then state.petId=baseline.petId;if state.petId and not state.petBag[state.petId]then state.petId=nil end end
+ end
+end
+function app:dupeRows(group)
+ local list={}
+ local function put(key,name,n)if n>0 then table.insert(list,{key=key,name=name,n=n})end end
+ if group=='Pet'or group=='Gear'then
+  local field=group=='Pet'and'petBag'or'gear';local counts={}
+  for id,item in pairs(state[field]or{})do if not(baseline[field]or{})[id]then local key=item.k or item.t;counts[key]=(counts[key]or 0)+1 end end
+  for key,n in pairs(counts)do local d=(group=='Pet'and Pets.Defs or Equip.Defs)[key];put(key,d and d.name or key,n)end
+ elseif group=='Units'then
+  for key,d in pairs(Defs.Chars)do
+   local n=math.max(0,(state.dupes[key]or 0)-(baseline.dupes and baseline.dupes[key]or 0))
+   n+=math.max(0,(state.owned[key]or 0)-(baseline.owned and baseline.owned[key]or 0))
+   if state.owned[key]~=nil and(baseline.owned or{})[key]==nil then n+=1 end
+   local stack=Pets.UnitStacks[key];if stack then n+=math.max(0,(state[stack.field]or 0)-(baseline[stack.field]or 0))end
+   if n==0 and state.owned[key]~=nil and(state.lv[key]~=(baseline.lv or{})[key]or state.evo[key]~=(baseline.evo or{})[key])then n=1 end
+   put(key,d.name or key,n)
+  end
+ else
+  local seen={}
+  for key,d in pairs(Pets.Stack)do if stackGroups[d.field]==group and not seen[d.field]then
+   seen[d.field]=true;put(key,d.name or key,math.max(0,(state[d.field]or 0)-(baseline[d.field]or 0)))
+  end end
+  if group=='Skin'then
+   for key in pairs(state.fskinUn or{})do if not(baseline.fskinUn or{})[key]then local d=Defs.FighterSkins[key];put(key,d and d.name or key,1)end end
+  end
+ end
+ table.sort(list,function(a,b)return a.name<b.name end)
+ local total=0;for _,v in ipairs(list)do total+=v.n end
+ return list,total
+end
+function app:clearGroup(group)
+ assert(table.find({'Units','Pet','Gear','Item','Skin'},group),'Unknown Dupe group')
+ syncData();self.undoClear=copied(settings)
+ localCall('Trade','cancel')
+ if group=='Units'then
+  for key in pairs(unitFields)do resetField(key)end
+  for _,key in ipairs({'team','teams','teamSlot','baseForm','favorite'})do resetField(key)end
+ elseif group=='Pet'then
+  resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
+  resetField('petSkinOn');resetField('petSkinHide');restorePets()
+ elseif group=='Gear'then resetField('gear');resetField('equip')
+ elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
+ for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
+ for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
+ save();if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
+ tell('Cleared local '..group);return true
+end
+function app:undoClearGroup()
+ if not self.undoClear then return false end
+ local snapshot=self.undoClear;self.undoClear=nil
+ table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
+ for field,v in pairs(snapshot.patch or{})do
+  if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
+ end
+ for field,v in pairs(snapshot.removed or{})do
+  if v==true then state[field]=nil elseif type(state[field])=='table'then for _,id in ipairs(v)do state[field][id]=nil end end
+ end
+ save();self:updateUnitVisuals();if settings.patch.petId~=nil then updatePetView()end;refreshNative();return true
+end
+applyTrade=function(session)
+ -- Validate every outgoing entry before changing any inventory field.
+ for _,item in ipairs(session.you.gear)do if not state.gear[item.id]then return false,'Gear is no longer available'end end
+ for _,item in ipairs(session.you.pets)do if not state.petBag[item.id]then return false,'Pet is no longer available'end end
+ for _,item in ipairs(session.you.eggs)do
+  local d=Pets.Stack[item.k]
+  if not d or item.n<1 or item.n>Pets.Eggs(state,item.k)then return false,'Item quantity changed'end
+ end
+ for _,item in ipairs(session.you.gear)do detachItem('gear',item.id)end
+ for _,item in ipairs(session.you.pets)do detachItem('pet',item.id)end
+ for _,item in ipairs(session.you.eggs)do local d=Pets.Stack[item.k];state[d.field]-=item.n end
+ for _,kind in ipairs({'gear','pets'})do
+  local field=kind=='gear'and'gear'or'petBag'
+  for _,item in ipairs(session.them[kind])do local copy=copied(item);copy.id=nil;state[field]['CP_'..(kind=='pets'and'PET_'or'')..H:GenerateGUID(false)]=copy end
+ end
+ for _,item in ipairs(session.them.eggs)do local d=Pets.Stack[item.k];if d then state[d.field]=(state[d.field]or 0)+item.n end end
+ save();if app.petOverride then updatePetView()end;refreshNative();return true
+end

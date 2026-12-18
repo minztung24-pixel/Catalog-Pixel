@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.1.0
+-- Anime Pixel Legends local catalog. v2.2.0
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.1.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.2.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -88,7 +88,20 @@ local function same(a,b)
  for k in pairs(b)do if a[k]==nil then return false end end
  return true
 end
+local pendingWrite=false
+local lastWritten
+app.metrics={writes=0,nativeRefreshes=0,rebases=0,visualRebuilds=0}
+local function flushSave()
+ pendingWrite=false
+ if type(writefile)~='function'then return end
+ local encoded=H:JSONEncode(settings)
+ if encoded==lastWritten then return end
+ local ok,err=pcall(writefile,settingsPath,encoded)
+ if ok then lastWritten=encoded;app.metrics.writes+=1 else table.insert(app.errors,tostring(err))end
+end
+local batching=0
 local function save()
+ if batching>0 then return end
  settings.patch={};settings.removed={}
  for _,k in ipairs(tracked)do
   local v,b=state[k],baseline[k]
@@ -100,12 +113,12 @@ local function save()
    if #removed>0 then settings.removed[k]=removed end
   elseif v~=b then if v==nil then settings.removed[k]=true else settings.patch[k]=v end end
  end
- if type(writefile)=='function'then local ok,err=pcall(writefile,settingsPath,H:JSONEncode(settings));if not ok then table.insert(app.errors,tostring(err))end end
+ if not pendingWrite then pendingWrite=true;task.delay(.4,function()if pendingWrite then flushSave()end end)end
 end
 local function data()return state end
 local function syncData()
  -- Rebase local display changes over new server snapshots without dropping spawned copies.
- save()
+ app.metrics.rebases+=1
  baseline=copied(ctx.data())
  local merged=copied(baseline)
  for k,v in pairs(settings.patch)do
@@ -179,7 +192,7 @@ function app:spawnUnit(key,n,level)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.dupes[key]=(state.dupes[key]or 0)+n;save();tell('Spawned in Heroes');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save();tell('Spawned in Heroes · max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}
@@ -197,3 +210,16 @@ function app:add(kind,key,n)
  save();tell('Added '..n..' '..key);return ids
 end
 app.data=data;app.settings=settings;app.options=opts;app.rollGear=rollGear;app.rollPet=rollPet;app.syncData=syncData;app.save=save
+
+function app:batch(fn)
+ batching+=1
+ local result={xpcall(fn,debug.traceback)}
+ batching-=1
+ if batching==0 then save()end
+ assert(result[1],result[2]);return unpack(result,2)
+end
+app.flushSave=flushSave
+for key,grade in pairs(state.owned)do
+ state.owned[key]=math.min(5,grade)
+ state.dupes[key]=math.min(math.max(0,5-state.owned[key]),state.dupes[key]or 0)
+end

@@ -1,21 +1,11 @@
 {
   "ok": true,
-  "restoredTestSettings": true,
-  "version": "2.1.0",
   "checks": {
-    "Previously captured Bag callback": {
+    "Every Shop entry has a native Gift selector": {
       "ok": true,
-      "result": "true"
+      "result": "24"
     },
-    "Inventory via game shortcut": {
-      "ok": true,
-      "result": "true"
-    },
-    "Heroes level and skin": {
-      "ok": true,
-      "result": "true"
-    },
-    "Pet skins wear vanity and remove": {
+    "Trade removes outgoing copies and receives incoming items once": {
       "ok": true,
       "result": "true"
     },
@@ -23,11 +13,7 @@
       "ok": true,
       "result": "true"
     },
-    "Pet icons have no grade": {
-      "ok": true,
-      "result": "28"
-    },
-    "Gear appearance keeps stats": {
+    "Previously captured Bag callback": {
       "ok": true,
       "result": "true"
     },
@@ -35,7 +21,59 @@
       "ok": true,
       "result": "true"
     },
-    "Unit Skin OFF and ON": {
+    "Full and Mini": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bot no level and friend boost": {
+      "ok": true,
+      "result": "true"
+    },
+    "Close disconnects owned listeners": {
+      "ok": true,
+      "result": "0"
+    },
+    "Heroes level and skin": {
+      "ok": true,
+      "result": "true"
+    },
+    "Equip retains spawned pets": {
+      "ok": true,
+      "result": "34"
+    },
+    "Native Gift recipient completes locally": {
+      "ok": true,
+      "result": "true"
+    },
+    "Inventory via game shortcut": {
+      "ok": true,
+      "result": "true"
+    },
+    "Performance avoids hidden refreshes and batches writes": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native Shop Gift all products and checkout": {
+      "ok": true,
+      "result": "24"
+    },
+    "Dupe clear groups restore real items and undo": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet icons have no grade": {
+      "ok": true,
+      "result": "16"
+    },
+    "Pet replaces appearance and keeps combat source": {
+      "ok": true,
+      "result": "true"
+    },
+    "Skin survives native form rebuild": {
+      "ok": true,
+      "result": "true"
+    },
+    "Unit +5 cap hides Apply": {
       "ok": true,
       "result": "true"
     },
@@ -51,11 +89,11 @@
       "ok": true,
       "result": "true"
     },
-    "Bot no level and friend boost": {
+    "Pet skins wear vanity and remove": {
       "ok": true,
       "result": "true"
     },
-    "Full and Mini": {
+    "Gear appearance keeps stats": {
       "ok": true,
       "result": "true"
     },
@@ -63,21 +101,26 @@
       "ok": true,
       "result": "3"
     },
-    "Equip retains spawned pets": {
+    "Unit Skin OFF and ON": {
       "ok": true,
-      "result": "34"
+      "result": "true"
     }
   },
   "started": true,
-  "errors": [],
-  "nativeToast": {
-    "source": "CoreGui.SocialContextToast",
-    "size": [
-      400,
-      60
-    ],
-    "archivedForRestarts": true,
-    "personalDataRemoved": true
+  "restoredTestSettings": true,
+  "version": "2.2.0",
+  "metrics": {
+    "nativeRefreshes": 1,
+    "writes": 6,
+    "visualRebuilds": 2,
+    "rebases": 15
   },
-  "manualInput": "Layout and API routes verified. Automated Windows keyboard/drag delivery was inconsistent; manual P and drag checks remain unverified."
+  "performance": {
+    "catalogPageSize": 16,
+    "hiddenWindowRefreshes": 0,
+    "batchWrites": 1,
+    "batchAdds": 100
+  },
+  "errors": [],
+  "manualInput": "Dupe and native Gift/Shop layouts visually reviewed. Automated desktop keyboard/drag delivery is inconsistent; manual P/drag validation remains limited."
 }

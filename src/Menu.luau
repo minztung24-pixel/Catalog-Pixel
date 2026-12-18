@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.1.0',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.2.0',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -76,6 +76,8 @@ local rarity,query=0,''
 local render
 local scrolls={}
 local tabs={}
+local tabNames={'Units','Items','Dupe','Shop','Trade','More'}
+local catalogPages={}
 local function rememberScroll()
  local list=page:FindFirstChild('Catalog');if list then scrolls[app.renderedKey or(category..':'..subtype)]=list.CanvasPosition end
 end
@@ -85,7 +87,7 @@ function app:setLayout(value)
  self.layout=layout
  page.Size=UDim2.fromOffset(W,panelH-130);status.Position=UDim2.fromOffset(12,panelH-24);status.Size=UDim2.fromOffset(W,18)
  modeButton.Text=layout=='Mini'and'Full'or'Mini'
- for i,b in ipairs(tabs)do b.Position=UDim2.fromOffset(12+(i-1)*(W+5)/5,60);b.Size=UDim2.fromOffset((W-20)/5,30)end
+ for i,b in ipairs(tabs)do b.Position=UDim2.fromOffset(12+(i-1)*(W+5)/#tabNames,60);b.Size=UDim2.fromOffset((W-5*(#tabNames-1))/#tabNames,30)end
  if render then render()end
 end
 modeButton=button(panel,'Mini',0,10,48,32,function()app:setLayout(layout=='Mini'and'Full'or'Mini')end)
@@ -154,7 +156,7 @@ local function selection(parent,row)
    end
   end
   local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
-  local t,tw=line(1,32);button(t,'Spawn random pets',0,0,tw,32,function()commit();for _=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1)end;refreshNative()end)
+  local t,tw=line(1,32);button(t,'Spawn random pets',0,0,tw,32,function()commit();app:batch(function()for i=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1);if i%50==0 then task.wait()end end end);refreshNative()end)
  elseif kind=='PetSkin'then
   local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
   local a,aw=line(2,36);button(a,'Add Skin',0,0,aw,36,function()commit();app:addPetSkin(row.key,opts.amount);refreshNative()end,blue)
@@ -252,4 +254,47 @@ local function tradePage()
  button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
  button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
  button(page,'Open Gear',0,332,W,34,function()openNative('Gear')end)
+end
+
+local dupeGroup='Units'
+local function dupePage()
+ local groups={'Units','Pet','Gear','Item','Skin'}
+ local step=(W+5)/#groups
+ for i,group in ipairs(groups)do
+  button(page,group,(i-1)*step,0,step-5,30,function()dupeGroup=group;render()end,dupeGroup==group and blue or surface)
+ end
+ local rows,total=app:dupeRows(dupeGroup)
+ text(page,total..' local copies · '..#rows..' kinds',0,40,W,24,13)
+ local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-300),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
+ for i,row in ipairs(rows)do
+  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,40)})
+  round(item);text(item,row.name,8,0,W-90,40,12);text(item,'×'..row.n,W-80,0,65,40,13)
+ end
+ if #rows==0 then text(list,'No local copies in this group',8,0,W-20,40,12)end
+ local y=panelH-214
+ button(page,'Clear ALL '..dupeGroup,0,y,W,36,function()app:clearGroup(dupeGroup);render()end,Color3.fromRGB(164,47,72))
+ button(page,'Undo last clear',0,y+44,W,30,function()app:undoClearGroup();render()end)
+ tell('Dupe · '..dupeGroup..' · '..total)
+end
+function app:refreshDupePage()if category=='Dupe'and panel.Visible then render()end end
+local shopFilter='All'
+local function shopPage()
+ button(page,'Open Shop',0,0,W,34,function()app:openShop()end,blue)
+ local nativeTabs={'gems','passes','bundles','skins','recolors'}
+ local step=(W+5)/5
+ for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,42,step-5,28,function()app:openShop(key)end)end
+ local filters={'All','Gem','Pass','Bundle'}
+ for i,kind in ipairs(filters)do button(page,kind,(i-1)*(W+5)/4,78,(W-15)/4,28,function()shopFilter=kind;render()end,shopFilter==kind and blue or surface)end
+ local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-262),Position=UDim2.fromOffset(0,116),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
+ for i,row in ipairs(app:shopRows(shopFilter))do
+  local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,86)})
+  round(item)
+  text(item,row.name,8,0,W-24,32,12);text(item,'R$ '..(infoCache[row.id]and infoCache[row.id].PriceInRobux or row.price),8,36,90,40,12)
+  local half=(W-116)/2
+  button(item,'Buy',100,40,half,32,function()app:purchase(row.id)end,blue)
+  button(item,'Gift',108+half,40,half,32,function()app:openGift(row.gift.key)end,blue)
+ end
+ tell('Shop · local preview')
 end

@@ -2,8 +2,9 @@ function render()
  rememberScroll()
  app.renderedKey=category..':'..subtype
  page:ClearAllChildren()
- for i,name in ipairs({'Units','Items','Shop','Trade','More'})do if tabs[i]then tabs[i].BackgroundColor3=category==name and blue or surface end end
- if category=='Shop'then return end
+ for i,name in ipairs(tabNames)do if tabs[i]then tabs[i].BackgroundColor3=category==name and blue or surface end end
+ if category=='Shop'then shopPage();return end
+ if category=='Dupe'then dupePage();return end
  if category=='Trade'then tradePage();return end
  if category=='More'then hudPage();return end
  local search=box(page,query,0,0,W,32)
@@ -26,7 +27,13 @@ function render()
  local all=rows()
  if selected==''and all[1]then selected=all[1].key end
  local chosen
- for index,row in ipairs(all)do
+ for _,row in ipairs(all)do if row.key==selected then chosen=row;break end end
+ local pageKey=category..':'..subtype..':'..rarity..':'..query
+ local totalPages=math.max(1,math.ceil(#all/16))
+ local currentPage=math.clamp(catalogPages[pageKey]or 1,1,totalPages)
+ catalogPages[pageKey]=currentPage
+ for index=(currentPage-1)*16+1,math.min(#all,currentPage*16)do
+  local row=all[index]
   if row.key==selected then chosen=row end
   local card=make('Frame',list,{Name='Row_'..row.key,LayoutOrder=index,Size=UDim2.new(1,-7,0,58),BackgroundColor3=selected==row.key and Color3.fromRGB(47,36,77)or surface})
   round(card)
@@ -46,17 +53,20 @@ function render()
  end
  local scroll=scrolls[category..':'..subtype]
  if scroll then list.CanvasPosition=scroll end
+ button(page,'<',0,listH+84,32,28,function()catalogPages[pageKey]=math.max(1,currentPage-1);render()end)
+ text(page,currentPage..' / '..totalPages..' · '..#all..' items',42,listH+84,W-84,28,11)
+ button(page,'>',W-32,listH+84,32,28,function()catalogPages[pageKey]=math.min(totalPages,currentPage+1);render()end)
  if chosen then
-  local detail=make('ScrollingFrame',page,{Name='Selection',Size=UDim2.fromOffset(W,panelH-130-listH-90),Position=UDim2.fromOffset(0,listH+90),BackgroundColor3=Color3.fromRGB(27,27,41),CanvasSize=UDim2.new(),ScrollBarThickness=4,BorderSizePixel=0})
+  local detail=make('ScrollingFrame',page,{Name='Selection',Size=UDim2.fromOffset(W,panelH-130-listH-122),Position=UDim2.fromOffset(0,listH+122),BackgroundColor3=Color3.fromRGB(27,27,41),CanvasSize=UDim2.new(),ScrollBarThickness=4,BorderSizePixel=0})
   round(detail);selection(detail,chosen)
  end
  tell(#all..' entries · '..layout)
 end
-for i,name in ipairs({'Units','Items','Shop','Trade','More'})do
+for i,name in ipairs(tabNames)do
  tabs[i]=button(panel,name,0,60,80,30,function()rememberScroll();category=name;selected='';rarity=0;query='';render()end)
 end
 function app:close()
- if self.dead then return end;self.dead=true;save()
+ if self.dead then return end;self.dead=true;save();flushSave()
  pcall(native.Event,'closed',{msg='Local trade closed'})
  for _,c in ipairs(self.connections)do c:Disconnect()end
  for i=#self.restoreCallbacks,1,-1 do pcall(self.restoreCallbacks[i])end
@@ -76,5 +86,5 @@ app.drawBag=function()openNative('Item')end
 for key,value in pairs(settings.hud or{})do pcall(app.applyHUD,app,key,value)end
 app:installRoutes()
 app:setLayout(layout)
-if settings.patch.petId~=nil then task.defer(updatePetView)end
+if settings.patch.petId~=nil or settings.patch.petSkinOn or settings.patch.petSkinHide then task.defer(updatePetView)end
 return app

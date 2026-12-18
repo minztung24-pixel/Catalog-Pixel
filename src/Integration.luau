@@ -9,6 +9,8 @@ local routes={
  TeamUI={Open=function()return openNative('Units')end,OpenDetail=function(key,...)
   openNative('Units');return initNative('TeamUI').OpenDetail(key,...)
  end},
+ ShopUI={Open=function(tab)return app:openShop(tab)end},
+ GiftUI={Open=function(gift)return app:openGift(gift.key)end},
  UI={OpenCosmetics=function(key)return openCosmetics(key)end}
 }
 function app:installRoutes()
@@ -31,7 +33,7 @@ function app:installRoutes()
  local disconnect=require(RS.Client.PlayerData).Changed(function()
   if app.dead or app.rebasePending then return end
   app.rebasePending=true
-  task.defer(function()
+  task.delay(.35,function()
    app.rebasePending=false;if app.dead then return end
    syncData();refreshNative()
   end)
@@ -67,27 +69,38 @@ function app:setUnitSkin(key,on)
 end
 local Field=require(RS.Client.Field)
 local originalSkins=setmetatable({},{__mode='k'})
+local baseSetForm=Field.SetForm
+local function override(view)
+ local removed=settings.removed.fskin
+ return view.side=='team'and((settings.patch.fskin or{})[view.key]~=nil or type(removed)=='table'and table.find(removed,view.key)~=nil)
+end
+local setForm=function(view,evo,...)
+ if not app.dead and override(view)then
+  if not originalSkins[view]then originalSkins[view]={skin=view.skin}end
+  view.skin=Defs.SkinShown(state,view.key)
+ end
+ app.metrics.visualRebuilds+=1
+ return baseSetForm(view,evo,...)
+end
+Field.SetForm=setForm
 function app:updateUnitVisuals()
  for _,view in pairs(Field.views)do
-  local removed=settings.removed.fskin
-  local overridden=(settings.patch.fskin or{})[view.key]~=nil or type(removed)=='table'and table.find(removed,view.key)~=nil
-  if view.side=='team'and view.root and view.root.Parent and overridden then
-   if not originalSkins[view]then originalSkins[view]={skin=view.skin}end
-   local selectedSkin=Defs.SkinShown(state,view.key)
-   if view.skin~=selectedSkin then view.skin=selectedSkin;Field.SetForm(view,view.evo)end
-  elseif originalSkins[view]and view.root and view.root.Parent then
-   view.skin=originalSkins[view].skin;Field.SetForm(view,view.evo);originalSkins[view]=nil
+  if view.root and view.root.Parent then
+   if override(view)then
+    local selectedSkin=Defs.SkinShown(state,view.key)
+    local skinDef=type(selectedSkin)=='string'and Defs.FighterSkins[selectedSkin]
+    if view.skin~=selectedSkin or skinDef and view.img~=skinDef.img then setForm(view,view.evo)end
+   elseif originalSkins[view]then
+    view.skin=originalSkins[view].skin;baseSetForm(view,view.evo);originalSkins[view]=nil
+   end
   end
  end
 end
 table.insert(app.restoreCallbacks,function()
- for view,original in pairs(originalSkins)do if view.root and view.root.Parent then view.skin=original.skin;Field.SetForm(view,view.evo)end end
+ if Field.SetForm==setForm then Field.SetForm=baseSetForm end
+ for view,original in pairs(originalSkins)do if view.root and view.root.Parent then view.skin=original.skin;baseSetForm(view,view.evo)end end
 end)
-local tickAt=0
-table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
- if os.clock()-tickAt<.25 then return end;tickAt=os.clock();app:updateUnitVisuals()
- if settings.patch.petId~=nil and not app.petOverride then updatePetView()end
-end))
+app:updateUnitVisuals()
 function app:addPetSkin(key,n)return self:add('PetSkin',key,n)end
 function app:wearPetSkin(key,id)
  id=id or state.petId;assert(id,'Equip or select a pet first')

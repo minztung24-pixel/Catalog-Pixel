@@ -1,5 +1,7 @@
 assert(type(decompile)=='function','Catalog Pixel requires native interface inspection support')
 local native,Kit
+local shopDefs,shopServices,purchaseProxy
+local applyTrade
 local tradeState
 local closeWindows,openNative,refreshNative,updatePetView,openCosmetics
 local localCall
@@ -11,6 +13,18 @@ function fakeNet.Event(name)
  return {OnClientEvent=events[name].Event,FireServer=function(_,...)return localCall(name,...)end}
 end
 local loadNative
+local serviceProxies={}
+local function ownedService(name)
+ if serviceProxies[name]then return serviceProxies[name]end
+ local real=game:GetService(name)
+ local proxy=setmetatable({},{__index=function(_,key)
+  local value=real[key]
+  if typeof(value)=='RBXScriptSignal'then return {Connect=function(_,fn)local c=value:Connect(fn);table.insert(app.connections,c);return c end,Wait=function()return value:Wait()end}end
+  if type(value)=='function'then return function(_,...)return value(real,...)end end
+  return value
+ end})
+ serviceProxies[name]=proxy;return proxy
+end
 local realMeta=require(RS.Shared.Meta)
 local displayMeta=table.clone(realMeta)
 local function statsData(d)
@@ -24,6 +38,8 @@ end
 app.statsForHero=displayMeta.FighterStats
 local function sandboxRequire(module)
  if module==RS.Shared.Net then return fakeNet end
+ if module==RS.Shared.Defs and shopDefs then return shopDefs end
+ if module==RS.Client.Purchase then return purchaseProxy end
  if module==RS.Shared.Meta then return displayMeta end
  if module==RS.Client.PlayerData then
   return {Get=data,Data=data,Changed=function()return {Disconnect=function()end}end,On=function()return {Disconnect=function()end}end,WaitForReplyData=function()end,Predict=function(fn,args)
@@ -36,12 +52,19 @@ end
 loadNative=function(name)
  if app.modules[name]then return app.modules[name]end
  local module=assert(RS.Client:FindFirstChild(name),'Native module missing: '..name)
- local source=assert(decompile(module))
+ env.CatalogPixelSources=env.CatalogPixelSources or{}
+ local source=env.CatalogPixelSources[module]
+ if not source then source=assert(decompile(module));env.CatalogPixelSources[module]=source end
  -- Some inspectors emit the reserved word as a parameter type, which Luau cannot compile.
  source=source:gsub(':%s*function([,%)])',': any%1')
  local chunk,err=loadstring(source,'CatalogPixel.Native.'..name)
  assert(chunk,err)
  local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})
+ scope.game=setmetatable({GetService=function(_,key)
+  if(name=='ShopUI'or name=='GiftUI')and shopServices and shopServices[key]then return shopServices[key]end
+  if key=='UserInputService'or key=='GuiService'then return ownedService(key)end
+  return game:GetService(key)
+ end},{__index=function(_,key)return game[key]end})
  setfenv(chunk,scope)
  local result=chunk();app.modules[name]=result;return result
 end
@@ -49,6 +72,7 @@ Kit=loadNative('UIKit')
 native=loadNative('TradeUI');app.native=native
 local function empty()return {gear={},pets={},chars={},eggs={}}end
 closeWindows=function()
+ if ctx.closeAll then ctx.closeAll()end
  for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
 end
 local function contextFor(name)
@@ -73,9 +97,11 @@ local function contextFor(name)
  c.wearSkin=function(key,unit)return localCall('Pet','fskin',key,unit or Defs.FighterSkins[key].char)end
  c.useSecret=function(key)
   local def=Pets.UnitStacks[key];if not def or(state[def.field]or 0)<1 then return end
+  if(state.owned[key]or 0)>=5 then return {ok=false,msg='MAX +5'}end
   state[def.field]-=1
   if state.owned[key]==nil then state.owned[key]=0;state.lv[key]=1;state.evo[key]=def.evo==true
-  else state.owned[key]=math.min(Defs.MaxStars,(state.owned[key]or 0)+1)end
+  else state.owned[key]=math.min(5,(state.owned[key]or 0)+1)end
+  if state.owned[key]>=5 then state.dupes[key]=0 end
   save();refreshNative();return {ok=true}
  end
  return c
@@ -99,44 +125,76 @@ openNative=function(kind,key)
  elseif kind=='Gear'then initNative('Menus').OpenGear()
  else initNative('InventoryUI').Open(key)end
 end
+local refreshPending=false
+local windowGroups={InventoryUI={'Inventory'},PetsUI={'Pets'},TeamUI={'Team','Detail','Heroes','HeroDetail'},Menus={'Gear','GearView','PickGear','PickFighter'},ShopUI={'Shop'}}
 refreshNative=function()
- for _,name in ipairs({'InventoryUI','PetsUI','TeamUI','Menus'})do
-  local m=app.initialized[name]and app.modules[name]
-  if m then
-   local fn=name=='Menus'and m.RefreshGear or m.Refresh
-   if fn then local ok,err=pcall(fn);if not ok then table.insert(app.errors,name..': '..tostring(err))end end
+ if app.dead or refreshPending then return end
+ refreshPending=true
+ task.delay(.15,function()
+  refreshPending=false;if app.dead then return end
+  for name,windows in pairs(windowGroups)do
+   local m=app.initialized[name]and app.modules[name]
+   local visible=false
+   for _,key in ipairs(windows)do local n=nativeHud:FindFirstChild(key);if n and n.Visible then visible=true;break end end
+   if m and visible then
+    local fn=name=='Menus'and m.RefreshGear or m.Refresh
+    if fn then local ok,err=pcall(fn);app.metrics.nativeRefreshes+=1;if not ok then table.insert(app.errors,name..': '..tostring(err))end end
+   end
   end
- end
+  if app.refreshDupePage then app:refreshDupePage()end
+ end)
 end
 local livePet=require(RS.Client.PetView)
 local petView
 local hiddenPets={}
+local petWatch
+local function hideRealPet()
+ local current=livePet.Current()
+ if not current or not current.root or not current.root.Parent then return end
+ local root=current.root
+ if not hiddenPets[root]then
+  local entry={visible=root.Visible};hiddenPets[root]=entry
+  entry.connection=root:GetPropertyChangedSignal('Visible'):Connect(function()if app.petOverride and root.Visible then root.Visible=false end end)
+ end
+ if root.Visible then root.Visible=false end
+end
 updatePetView=function()
  if app.dead then return end
+ app.petOverride=true
+ local live=livePet.Current()
  if not petView then
-  local live=livePet.Current()
   if not live or not live.root or not live.root.Parent then return end
   petView=loadNative('PetView');petView.Init({units=live.root.Parent})
  end
  local snap=Pets.Snap(state)
  if snap and Pets.SkinHidden(state,state.petId)then snap.skin=nil end
- if snap then snap.id=tostring(state.petId)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide);petView.Set(snap,true)else petView.Clear()end
- app.petOverride=true
+ local existing=petView.Current()
+ if existing and not existing.root.Parent then petView.Clear()end
+ if snap then
+  snap.id=tostring(state.petId)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide)
+  petView.Set(snap,true)
+  local shown=petView.Current()
+  if shown and live and live.root and live.root.Parent then shown.root.Parent=live.root.Parent;shown.root.Position=live.root.Position end
+ else petView.Clear()end
+ hideRealPet()
 end
-table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
- if app.petOverride then
-  local current=livePet.Current()
-  if current and current.root and current.root.Parent then
-   if hiddenPets[current.root]==nil then hiddenPets[current.root]=current.root.Visible end
-   current.root.Visible=false
-  end
- end
-end))
 local function restorePets()
- if petView then petView.Clear()end
  app.petOverride=false
- for n,visible in pairs(hiddenPets)do if n.Parent then n.Visible=visible end end
+ if petView then petView.Clear()end
+ for n,entry in pairs(hiddenPets)do
+  entry.connection:Disconnect();if n.Parent then n.Visible=entry.visible end
+ end
+ table.clear(hiddenPets)
 end
+local petClock=0
+table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+ if not app.petOverride then return end
+ petClock+=dt;if petClock<.2 then return end;petClock=0
+ updatePetView()
+ for n,entry in pairs(hiddenPets)do if not n.Parent then entry.connection:Disconnect();hiddenPets[n]=nil end end
+end))
+app.cosmeticPet=function()return petView and petView.Current()end
+app.realPet=function()return livePet.Current()end
 local tradeEpoch=0
 local function finishIfReady()
  if not tradeState or not(tradeState.youReady and tradeState.themReady)then return end
@@ -144,6 +202,8 @@ local function finishIfReady()
  session.countdown=3;native.Show(session)
  task.delay(3,function()
   if app.dead or tradeState~=session or token~=tradeEpoch or not(session.youReady and session.themReady)then return end
+  local ok,msg=applyTrade(session)
+  if not ok then session.youReady=false;session.themReady=false;session.countdown=nil;native.Show(session);tell(msg);return end
   local got=copied(session.them)
   tradeState=nil;tradeEpoch+=1;app.lastTradeDone=true
   native.Event('done',{got=got})
@@ -195,6 +255,7 @@ local function tradeCall(action,kind,id,count)
 end
 localCall=function(channel,action,a,b,c)
  if channel=='Trade'then return tradeCall(action,a,b,c)end
+ if channel=='Gift'then return app:shopCall(action,a,b,c)end
  if channel=='Pet'then
   if action=='equip'then if not state.petBag[a]then return {ok=false,msg='Pet missing'}end;state.petId=a;updatePetView()
   elseif action=='unequip'then state.petId=nil;updatePetView()
@@ -220,8 +281,8 @@ localCall=function(channel,action,a,b,c)
   elseif action=='upgrade'then if state.gear[a]then state.gear[a].l=math.min(10,(state.gear[a].l or 0)+1)end
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end
  elseif channel=='Level'and action=='dupe'then
-  if(state.dupes[a]or 0)<1 or(state.owned[a]or 0)>=Defs.MaxStars then return {ok=false,msg='No usable spare copies'}end
-  state.dupes[a]-=1;state.owned[a]+=1;save();return {ok=true,stars=state.owned[a]}
+  if(state.dupes[a]or 0)<1 or(state.owned[a]or 0)>=5 then return {ok=false,msg='No usable spare copies'}end
+  state.dupes[a]-=1;state.owned[a]=math.min(5,state.owned[a]+1);state.dupes[a]=math.min(state.dupes[a],math.max(0,5-state.owned[a]));save();refreshNative();return {ok=true,stars=state.owned[a]}
  elseif channel=='Evolve'then state.evo[action]=true
  elseif channel=='SetTeam'then state.team=copied(action)
  elseif channel=='TeamSlot'then state.teamSlot=action

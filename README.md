@@ -1,24 +1,23 @@
 # Catalog Pixel
 
-Version 2.1.0 for Anime Pixel Legends. Shop remains empty.
+Version 2.2.0 for Anime Pixel Legends.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.1.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.2.lua"))()
 ```
 
-- Compact purple Full/Mini layouts. Switching retains the active tab, selection, input values and scroll position. P and the draggable CP logo toggle the panel.
-- Add and Spawn only update the inventory. Open buttons open the matching native window.
-- The game's own Bag, Pets, Heroes and Gear shortcuts use the same local display data. Server data updates are merged while retaining local copies and saved choices.
-- Units have separate Bag/Heroes quantities, level 1–80, and native Skin ON/OFF where available. The original Cosmetics layout is reused.
-- Pet catalog icons omit the sample grade. Spawned pets remain after Equip/reopen. Native rolls, stars, shiny forms and saved equipment are retained. The Skin tab adds all native pet skins; native My Skins supports Wear, Vanity and Take Off.
-- Gear supports native grades, Base/+10 and quantity. Equip changes the displayed slot while combat statistics continue using genuine gear and pet sources.
-- Bot join uses a sanitized archive of Roblox's own SocialContextToast when the live template is unavailable. The Friends display adds 5% to the genuine current percentage and restores it when removing the bot. The numeric level field is removed.
-- Accepting a bot invitation makes the bot Ready after two seconds. Both Ready runs the native three-second countdown and native Trade Complete screen. Removing a bot clears pending invitations.
+- Purple Full/Mini panel, draggable header and CP logo, P to toggle. Catalog pages contain at most 16 cards to reduce active UI effects.
+- Dupe lists local copies by Units, Pet, Gear, Item and Skin, with per-kind quantities and totals. Clear ALL applies only to the selected group. Undo last clear restores the previous local changes. Genuine server inventory is preserved.
+- Successful local trades now remove the exact outgoing gear, pets and item quantities, add incoming copies, clear affected display equipment and save the result. Validation happens before any change, and cancellation does not transfer items.
+- Hero grade caps at +5. Extra Heroes copies cannot leave Apply +1 visible at the cap. Bag copies remain distinct from Heroes copies. Spawn supports levels 1–80.
+- Pet Equip hides the original pet appearance and displays the selected local pet. Combat statistics continue using genuine equipment and pet sources. Unit skins are reapplied through the native form rebuild path, including respawns.
+- Shop and Gift reuse the game's native ShopUI and GiftUI at runtime. All 24 current products have a Gift selector. Buy and Send Gift open a local checkout with the Roblox Plus row and the completion view reused from Catalog Blox Fruits. No real payment or gift is submitted.
+- Open buttons and the original game shortcuts share local inventory data. Add and Spawn do not open windows. Pet skins support Wear, Vanity and Take Off through native UI.
+- Real data updates are coalesced. Hidden native windows are not rebuilt. Batched additions write one settings file, and owned input/menu listeners are disconnected on close. Decompilation and selected-product metadata are cached for the current session. These changes reduce unnecessary work; FPS depends on the game and device.
+- Bot join uses a sanitized archive of Roblox's SocialContextToast. The Friends display adds 5% to the genuine current percentage. Accept makes the bot Ready after two seconds; both Ready completes the native countdown.
 
-All inventory, cosmetic, HUD, friend-bonus and bot-trade changes are local display previews. The adapter does not grant server ownership, alter real combat statistics, submit a real trade, or provide a real friend bonus.
+All inventory, cosmetic, friend-bonus, purchase and trade changes are local previews. They do not grant server ownership, send a real gift/trade, change Robux or alter real combat statistics.
 
-Local settings remain in `CatalogPixel-v2-<UserId>.json`; existing v1/v2 data is preserved. X restores routed methods, real pet appearance and edited HUD labels. The loader uses a versioned cache and immutable client revision.
+Existing `CatalogPixel-v2-<UserId>.json` settings are retained. X restores routed methods and original visuals. The loader uses a versioned cache and an immutable client revision. Native game source is inspected at runtime and is not redistributed.
 
-Requires the attached client's `decompile`, `debug.getupvalues`, `loadstring` and `setfenv`. `hookfunction` routes callbacks captured before the script loaded. Native game source is inspected at runtime and is not redistributed. The saved toast archive contains GUI appearance properties with user names and avatar identifiers removed.
-
-[Runtime validation](validation.json). Manual P/drag input remains a validation limitation of the desktop automation.
+[Runtime validation](validation.json). The run covers trade quantities, cap behavior, clear/undo, pet/stat isolation, skin rebuilds, all Gift selectors, local checkout, batched writes and listener cleanup. P/drag validation through desktop automation remains limited.
