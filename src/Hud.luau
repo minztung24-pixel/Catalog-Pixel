@@ -18,11 +18,14 @@ function app:resetHUD()
  settings.hud={};save()
 end
 local function hudPage()
- local index=0;local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}
+ local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}
  local edits={}
- local function apply(key,value)return app:applyHUD(key,value)end
- for _,field in ipairs(fields)do local name,key=field[1],field[2];local y=index*53;text(page,name,0,y,190,36);local b=box(page,settings.hud[key]or ctx.data()[key]or 0,205,y,160,36);edits[key]=b;button(page,'Apply',385,y,150,36,function()apply(key,tonumber(b.Text)or 0)end);index+=1 end
- button(page,'Apply All',0,390,260,38,function()for k,b in pairs(edits)do apply(k,tonumber(b.Text)or 0)end end)
- button(page,'Reset HUD',276,390,265,38,function()app:resetHUD()end)
- text(page,'Display changes are local to this client.',0,450,530,30,12)
+ for i,field in ipairs(fields)do
+  local label,key=field[1],field[2];local y=(i-1)*48
+  text(page,label,0,y,W*.39,32,12)
+  local b=box(page,settings.hud[key]or ctx.data()[key]or 0,W*.4,y,W*.33,32);edits[key]=b
+  button(page,'Apply',W*.76,y,W*.24,32,function()app:applyHUD(key,tonumber(b.Text)or 0)end)
+ end
+ button(page,'Apply All',0,352,(W-8)/2,34,function()for k,b in pairs(edits)do app:applyHUD(k,tonumber(b.Text)or 0)end end,blue)
+ button(page,'Reset HUD',(W+8)/2,352,(W-8)/2,34,function()app:resetHUD()end)
 end

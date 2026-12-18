@@ -1,7 +1,7 @@
 assert(type(decompile)=='function','Catalog Pixel requires native interface inspection support')
 local native,Kit
 local tradeState
-local closeWindows,openNative,refreshNative,updatePetView
+local closeWindows,openNative,refreshNative,updatePetView,openCosmetics
 local localCall
 local events={}
 local fakeNet={}
@@ -11,8 +11,20 @@ function fakeNet.Event(name)
  return {OnClientEvent=events[name].Event,FireServer=function(_,...)return localCall(name,...)end}
 end
 local loadNative
+local realMeta=require(RS.Shared.Meta)
+local displayMeta=table.clone(realMeta)
+local function statsData(d)
+ local s=table.clone(d);local real=ctx.data()
+ for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide'})do s[k]=real[k]end
+ return s
+end
+for _,name in ipairs({'FighterStats','TeamPower','TeamBonusOf','TeamBonuses','GearBonus'})do
+ displayMeta[name]=function(d,...)return realMeta[name](statsData(d),...)end
+end
+app.statsForHero=displayMeta.FighterStats
 local function sandboxRequire(module)
  if module==RS.Shared.Net then return fakeNet end
+ if module==RS.Shared.Meta then return displayMeta end
  if module==RS.Client.PlayerData then
   return {Get=data,Data=data,Changed=function()return {Disconnect=function()end}end,On=function()return {Disconnect=function()end}end,WaitForReplyData=function()end,Predict=function(fn,args)
    if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save();return result end end
@@ -44,6 +56,11 @@ local function contextFor(name)
  local c={}
  -- Read-only rendering helpers remain native; every navigation/mutation callback is replaced.
  for _,key in ipairs({'sprite','gradeBadge','blackout','crestImage','banner','medalSource','clock','rushRest'})do c[key]=source[key]or ctx[key]end
+ c.sprite=function(parent,key,evo,options)
+  options=table.clone(options or{})
+  if options.skin==nil then options.skin=Defs.SkinShown(state,key)or false end
+  return ctx.sprite(parent,key,evo,options)
+ end
  c.hud=nativeHud;c.gui=nativeGui;c.hudScale=nativeScale
  c.hudRefs={heroesDots={}}
  c.data=data;c.closeAll=closeWindows;c.toast=tell;c.refresh=function()if refreshNative then refreshNative()end end
@@ -51,8 +68,9 @@ local function contextFor(name)
  c.openBag=function()openNative('Item')end;c.openSmith=function()openNative('Gear')end
  c.openDetail=function(key)loadNative('TeamUI').OpenDetail(key)end
  c.openRoll=function()tell('Use the local catalog to add copies')end
- c.openCosmetics=function()tell('Select the native appearance from the catalog')end
- for _,k in ipairs({'hatch','openWbBag','openCrests','wearSkin','openRaid','openRush','buyPass'})do c[k]=function()tell('This action is outside the local catalog')end end
+ c.openCosmetics=function(key)openCosmetics(key)end
+ for _,k in ipairs({'hatch','openWbBag','openCrests','openRaid','openRush','buyPass'})do c[k]=function()tell('This action is outside the local catalog')end end
+ c.wearSkin=function(key,unit)return localCall('Pet','fskin',key,unit or Defs.FighterSkins[key].char)end
  c.useSecret=function(key)
   local def=Pets.UnitStacks[key];if not def or(state[def.field]or 0)<1 then return end
   state[def.field]-=1
@@ -73,8 +91,11 @@ local function initNative(name)
 end
 native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true
 openNative=function(kind,key)
+ app.navigationCount=(app.navigationCount or 0)+1
+ syncData()
  if kind=='Units'then initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus');initNative('TeamUI').Open()
- elseif kind=='Pet'then initNative('PetsUI').Open('bag')
+ elseif kind=='Pet'then initNative('PetsUI').Open(key)
+ elseif kind=='PetSkin'then initNative('PetsUI').Open(nil,nil,'skins')
  elseif kind=='Gear'then initNative('Menus').OpenGear()
  else initNative('InventoryUI').Open(key)end
 end
@@ -98,7 +119,8 @@ updatePetView=function()
   petView=loadNative('PetView');petView.Init({units=live.root.Parent})
  end
  local snap=Pets.Snap(state)
- if snap then snap.id=tostring(state.petId)..':'..tostring(snap.form)..':'..tostring(snap.skin);petView.Set(snap,true)else petView.Clear()end
+ if snap and Pets.SkinHidden(state,state.petId)then snap.skin=nil end
+ if snap then snap.id=tostring(state.petId)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide);petView.Set(snap,true)else petView.Clear()end
  app.petOverride=true
 end
 table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
@@ -115,15 +137,35 @@ local function restorePets()
  app.petOverride=false
  for n,visible in pairs(hiddenPets)do if n.Parent then n.Visible=visible end end
 end
-local function refreshTrade()if tradeState then native.Show(tradeState)end end
+local tradeEpoch=0
+local function finishIfReady()
+ if not tradeState or not(tradeState.youReady and tradeState.themReady)then return end
+ local session=tradeState;tradeEpoch+=1;local token=tradeEpoch
+ session.countdown=3;native.Show(session)
+ task.delay(3,function()
+  if app.dead or tradeState~=session or token~=tradeEpoch or not(session.youReady and session.themReady)then return end
+  local got=copied(session.them)
+  tradeState=nil;tradeEpoch+=1;app.lastTradeDone=true
+  native.Event('done',{got=got})
+ end)
+end
+local function refreshTrade()
+ tradeEpoch+=1
+ if tradeState then tradeState.countdown=nil;native.Show(tradeState);finishIfReady()end
+end
 function app:openTrade(name)
+ self.lastTradeDone=false
  settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save()
  tradeState={partner=settings.partner~=''and settings.partner or'Local Bot',you=empty(),them=empty(),youReady=false,themReady=false}
  native.Show(tradeState);return tradeState
 end
 function app:partnerReady()if tradeState then tradeState.themReady=not tradeState.themReady;refreshTrade()end end
 local function tradeCall(action,kind,id,count)
- if action=='yes'then app:openTrade(settings.partner);return {ok=true}end
+ if action=='yes'then
+  local session=app:openTrade(settings.partner)
+  task.delay(2,function()if not app.dead and tradeState==session then session.themReady=true;refreshTrade()end end)
+  return {ok=true}
+ end
  if action=='no'then return {ok=true}end
  if action=='ask'then app:inviteBot();return {ok=true}end
  if action=='cancel'then tradeState=nil;native.Event('closed',{msg='Local trade closed'});return {ok=true}end
@@ -158,6 +200,11 @@ localCall=function(channel,action,a,b,c)
   elseif action=='unequip'then state.petId=nil;updatePetView()
   elseif action=='lock'then local item=state.petBag[a];if item then item.lk=b end
   elseif action=='shiny'then local item=state.petBag[a];if item and item.sh~=nil then item.sh=Pets.ShSet(item.sh,not Pets.ShOn(item.sh));updatePetView()end
+  elseif action=='skin'then local ok,msg=Pets.SkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;updatePetView()
+  elseif action=='skinoff'then Pets.SkinOff(state,a);updatePetView()
+  elseif action=='skinvis'then Pets.SkinHide(state,a,b);updatePetView()
+  elseif action=='fskin'then local ok,msg,used=Pets.FSkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;save();if app.updateUnitVisuals then app:updateUnitVisuals()end;refreshNative();return {ok=true,used=used}
+  elseif action=='fskinoff'then Pets.FSkinOff(state,a);if app.updateUnitVisuals then app:updateUnitVisuals()end
   elseif action=='fuse'then
    local item,other=state.petBag[a],state.petBag[b]
    if not item or not other or item.k~=other.k or(item.st or 0)>=Pets.MaxStars then return {ok=false,msg='Choose a matching spare copy'}end
@@ -181,10 +228,11 @@ localCall=function(channel,action,a,b,c)
  elseif channel=='TeamSave'then state.teams=state.teams or{};state.teams[action]=copied(a)
  elseif channel=='TeamView'then return {ok=true}
  else return {ok=false,msg='This action is outside the local catalog'}end
- save();return {ok=true}
+ save();task.defer(refreshNative);return {ok=true}
 end
 function app:inviteBot()
  assert(self.bot,'Spawn the local bot first')
+ self.invitedId=self.bot.id
  native.Event('request',{fromId=self.bot.id,from=self.bot.name,time=30})
 end
 function app:offer(kind,id,theirs,n)

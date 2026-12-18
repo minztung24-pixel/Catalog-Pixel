@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.0.0
+-- Anime Pixel Legends local catalog. v2.1.0
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -20,7 +20,9 @@ local function copied(v,seen)
  for k,z in pairs(v)do result[k]=copied(z,seen)end
  return result
 end
+local contextCache={}
 local function findContext(module)
+ if contextCache[module]then return contextCache[module]end
  local seen={}
  local function scan(f,depth)
   if type(f)~='function'or seen[f]or depth>5 then return end;seen[f]=true
@@ -29,10 +31,16 @@ local function findContext(module)
    if type(v)=='function'then local found=scan(v,depth+1);if found then return found end end
   end
  end
- for _,f in pairs(require(module))do local c=scan(f,0);if c then return c end end
+ for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.0.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={}}
+local app={version='2.1.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+pcall(function()
+ local core=game:GetService('CoreGui')
+ local social=core and core:FindFirstChild('SocialContextToast')
+ local template=social and social:FindFirstChild('Toast',true)
+ if template then app.nativeJoinSource=template:Clone()end
+end)
 env.APLPreview=app
 local baseline=copied(ctx.data())
 local state=copied(baseline)
@@ -71,7 +79,7 @@ for k,v in pairs(settings.removed or{})do
  elseif v==true then state[k]=nil end
 end
 for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','teamSlots'})do state[k]=state[k]or{}end
-local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite'}
+local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin'}
 for _,def in pairs(Pets.Stack)do table.insert(tracked,def.field)end
 local function same(a,b)
  if type(a)~=type(b)then return false end
@@ -95,6 +103,22 @@ local function save()
  if type(writefile)=='function'then local ok,err=pcall(writefile,settingsPath,H:JSONEncode(settings));if not ok then table.insert(app.errors,tostring(err))end end
 end
 local function data()return state end
+local function syncData()
+ -- Rebase local display changes over new server snapshots without dropping spawned copies.
+ save()
+ baseline=copied(ctx.data())
+ local merged=copied(baseline)
+ for k,v in pairs(settings.patch)do
+  if type(v)=='table'then merged[k]=merged[k]or{};for id,item in pairs(v)do merged[k][id]=copied(item)end
+  else merged[k]=v end
+ end
+ for k,v in pairs(settings.removed)do
+  if type(v)=='table'and type(merged[k])=='table'then for _,id in ipairs(v)do merged[k][id]=nil end
+  elseif v==true then merged[k]=nil end
+ end
+ table.clear(state);for k,v in pairs(merged)do state[k]=v end
+ for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','fskin','fskinUn'})do state[k]=state[k]or{}end
+end
 local status
 local function tell(s)if status then status.Text=tostring(s)end end
 local function make(class,parent,props)
@@ -143,14 +167,18 @@ local function rollPet(key,grade,stars,shiny,form)
  assert(Pets.Grade(key,stats).id==grade,'Native pet grade mismatch')
  return {k=key,s=stats,st=stars,sh=sh}
 end
-local opts={bagAmount=1,spawnAmount=1,amount=1,quality='S',stars=5,shiny=false,form='Random',gearLevel=0}
+local opts=settings.controls or{}
+for k,v in pairs({bagAmount=1,spawnAmount=1,amount=1,quality='S',stars=5,shiny=false,form='Random',gearLevel=0,unitLevel=80})do if opts[k]==nil then opts[k]=v end end
+settings.controls=opts
 function app:addUnitCopies(key,n)
  local def=assert(Pets.UnitStacks[key],'This fighter has no inventory item in the game; use Spawn')
  state[def.field]=(state[def.field]or 0)+amount(n);save();tell('Added copies to Inventory');return state[def.field]
 end
-function app:spawnUnit(key,n)
+function app:spawnUnit(key,n,level)
  assert(Defs.Chars[key]);n=amount(n)
- if state.owned[key]==nil then state.owned[key]=0;state.lv[key]=1;state.evo[key]=Defs.Chars[key].born==true;n-=1 end
+ if state.owned[key]==nil then state.owned[key]=0;n-=1 end
+ state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
+ state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
  state.dupes[key]=(state.dupes[key]or 0)+n;save();tell('Spawned in Heroes');return state.dupes[key]
 end
 function app:add(kind,key,n)
@@ -159,8 +187,13 @@ function app:add(kind,key,n)
  elseif kind=='Gear'then
   for _=1,n do local id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,opts.quality,opts.gearLevel);table.insert(ids,id)end
  elseif kind=='Pet'then
-  for _=1,n do local item=rollPet(key,opts.quality,opts.stars,opts.shiny,opts.form);local id=Pets.Add(state,key,item.s,item.st,item.sh);table.insert(ids,id)end
+  for _=1,n do
+   local item=rollPet(key,opts.quality,opts.stars,opts.shiny,opts.form)
+   local temporary=Pets.Add(state,key,item.s,item.st,item.sh)
+   local id='CP_PET_'..H:GenerateGUID(false);state.petBag[id]=state.petBag[temporary];state.petBag[temporary]=nil;table.insert(ids,id)
+  end
+ elseif kind=='PetSkin'then local def=assert(Pets.Stack['psk_'..key]);state[def.field]=(state[def.field]or 0)+n
  else local def=assert(Pets.Stack[key]);state[def.field]=(state[def.field]or 0)+n end
  save();tell('Added '..n..' '..key);return ids
 end
-app.data=data;app.settings=settings;app.options=opts;app.rollGear=rollGear;app.rollPet=rollPet
+app.data=data;app.settings=settings;app.options=opts;app.rollGear=rollGear;app.rollPet=rollPet;app.syncData=syncData;app.save=save

@@ -1,138 +1,83 @@
 {
   "ok": true,
-  "finished": true,
+  "restoredTestSettings": true,
+  "version": "2.1.0",
   "checks": {
-    "Inventory copies": {
-      "ok": true,
-      "result": "soulking"
-    },
-    "Trade invite": {
+    "Previously captured Bag callback": {
       "ok": true,
       "result": "true"
     },
-    "Hero details and upgrade": {
+    "Inventory via game shortcut": {
       "ok": true,
-      "result": "soulking"
+      "result": "true"
     },
-    "Gear rolls": {
+    "Heroes level and skin": {
       "ok": true,
-      "result": "3006"
+      "result": "true"
     },
-    "Gear equip": {
+    "Pet skins wear vanity and remove": {
       "ok": true,
-      "result": "soulking"
+      "result": "true"
     },
-    "Pet native window": {
+    "All catalogs": {
       "ok": true,
-      "result": "4"
+      "result": "true"
     },
-    "Items catalog": {
-      "ok": true,
-      "result": "45"
-    },
-    "Pet catalog": {
+    "Pet icons have no grade": {
       "ok": true,
       "result": "28"
     },
-    "Native trade pickers": {
+    "Gear appearance keeps stats": {
       "ok": true,
       "result": "true"
     },
-    "Layers": {
+    "Persistence and hooks restore": {
       "ok": true,
-      "result": "1000"
+      "result": "true"
     },
-    "Trade accept": {
+    "Unit Skin OFF and ON": {
       "ok": true,
-      "result": "1"
+      "result": "true"
     },
-    "Pet equip": {
+    "Game Pets shortcut": {
       "ok": true,
-      "result": "p13"
+      "result": "true"
     },
-    "Wish Dragon variants": {
+    "Bot auto ready and completion": {
       "ok": true,
-      "result": "4"
+      "result": "true"
     },
-    "Heroes copies and native window": {
+    "Archived toast without live template": {
       "ok": true,
-      "result": "soulking"
+      "result": "true"
     },
-    "Gear catalog": {
+    "Bot no level and friend boost": {
       "ok": true,
-      "result": "167"
+      "result": "true"
     },
-    "Gear native window": {
+    "Full and Mini": {
+      "ok": true,
+      "result": "true"
+    },
+    "Silent add": {
       "ok": true,
       "result": "3"
     },
-    "Unit catalog": {
+    "Equip retains spawned pets": {
       "ok": true,
-      "result": "97"
-    },
-    "Pet rolls": {
-      "ok": true,
-      "result": "140"
+      "result": "34"
     }
   },
-  "loaded": "2.0.0",
   "started": true,
   "errors": [],
-  "persistence": {
-    "restored": {
-      "dupes": true,
-      "petId": true,
-      "equip": true,
-      "gear": true,
-      "lv": true,
-      "petBag": true,
-      "owned": true
-    },
-    "layers": {
-      "script": 1000,
-      "native": 800
-    },
-    "errors": [],
-    "ok": true,
-    "globalApp": "function"
-  },
-  "manualInput": "Desktop automation did not reliably deliver drag/keyboard events in this Roblox session; manual mouse/touch/P checks remain unverified.",
-  "displayOrder": {
-    "visible": true,
-    "version": "2.0.0",
-    "errors": [],
-    "order": [
-      {
-        "order": 1,
-        "name": "Row_pet_dragon",
-        "y": 264.0400085449219
-      },
-      {
-        "order": 2,
-        "name": "Row_pet_queen",
-        "y": 334.0400085449219
-      },
-      {
-        "order": 3,
-        "name": "Row_pet_bj_ten",
-        "y": 404.0400085449219
-      }
+  "nativeToast": {
+    "source": "CoreGui.SocialContextToast",
+    "size": [
+      400,
+      60
     ],
-    "ok": true,
-    "scriptAboveNative": true
+    "archivedForRestarts": true,
+    "personalDataRemoved": true
   },
-  "publicLoader": {
-    "ok": true,
-    "finished": true,
-    "loaderBytes": 761,
-    "started": true,
-    "scriptAboveNative": true,
-    "exactClient": true,
-    "cacheVersion": "2.0.0",
-    "version": "2.0.0",
-    "cacheVerified": true,
-    "renamed": true,
-    "clientBytes": 38250,
-    "errors": []
-  }
+  "manualInput": "Layout and API routes verified. Automated Windows keyboard/drag delivery was inconsistent; manual P and drag checks remain unverified."
 }

@@ -1,41 +1,44 @@
-local blue=Color3.fromRGB(52,111,187)
-local bg=Color3.fromRGB(19,22,31)
-local muted=Color3.fromRGB(160,174,194)
+local blue=Color3.fromRGB(119,78,246)
+local bg=Color3.fromRGB(20,21,31)
+local muted=Color3.fromRGB(157,157,181)
+local surface=Color3.fromRGB(36,37,54)
 local function round(n)
  make('UICorner',n,{CornerRadius=UDim.new(0,7)})
- make('UIStroke',n,{Color=Color3.fromRGB(61,76,98),Thickness=1})
+ make('UIStroke',n,{Color=Color3.fromRGB(101,78,170),Thickness=1})
 end
-local panel=make('Frame',gui,{Name='Window',Active=true,BackgroundColor3=bg,Size=UDim2.fromOffset(570,690),Position=UDim2.fromScale(.03,.12)})
+local layout=settings.layout=='Mini'and'Mini'or'Full'
+local panel=make('Frame',gui,{Name='Window',Active=true,BackgroundColor3=bg,Position=UDim2.fromScale(.03,.12)})
 round(panel);app.panel=panel
 local scale=make('UIScale',panel,{Scale=1})
+local W,panelH
 local function resize()
- local size=workspace.CurrentCamera.ViewportSize
- scale.Scale=math.min(1,(size.Y-40)/690,(size.X-24)/570)
+ local width=layout=='Mini'and 340 or 500;panelH=layout=='Mini'and 600 or 650;W=width-24
+ panel.Size=UDim2.fromOffset(width,panelH)
+ local view=workspace.CurrentCamera.ViewportSize
+ scale.Scale=math.min(1,(view.Y-36)/panelH,(view.X-24)/width)
+ local p=panel.Position
+ panel.Position=UDim2.fromOffset(math.clamp(p.X.Scale*view.X+p.X.Offset,0,math.max(0,view.X-width*scale.Scale-12)),math.clamp(p.Y.Scale*view.Y+p.Y.Offset,0,math.max(0,view.Y-panelH*scale.Scale-12)))
 end
-resize();table.insert(app.connections,workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(resize))
+resize()
 local function text(parent,value,x,y,w,h,size)
- return make('TextLabel',parent,{Text=value,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=Color3.new(1,1,1),TextSize=size or 14,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true})
+ return make('TextLabel',parent,{Text=value,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=Color3.new(1,1,1),TextSize=size or 13,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true})
 end
 local function button(parent,value,x,y,w,h,callback,color)
- local b=make('TextButton',parent,{Text=value,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=color or blue,TextColor3=Color3.new(1,1,1),Font=Enum.Font.GothamBold,TextSize=13,AutoButtonColor=true})
+ local b=make('TextButton',parent,{Text=value,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=color or surface,TextColor3=Color3.new(1,1,1),Font=Enum.Font.GothamBold,TextSize=12,AutoButtonColor=true})
  round(b);b.Activated:Connect(function()
-  local ok,why=xpcall(callback,debug.traceback)
-  if not ok then tell(why);table.insert(app.errors,tostring(why));warn('[Catalog Pixel] '..tostring(why))end
+  local ok,err=xpcall(callback,debug.traceback)
+  if not ok then table.insert(app.errors,tostring(err));tell(err);warn('[Catalog Pixel] '..tostring(err))end
  end);return b
 end
 local function box(parent,value,x,y,w,h)
- local b=make('TextBox',parent,{Text=tostring(value),Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=Color3.fromRGB(31,36,48),TextColor3=Color3.new(1,1,1),Font=Enum.Font.Gotham,TextSize=14,ClearTextOnFocus=false})
+ local b=make('TextBox',parent,{Text=tostring(value),Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=surface,TextColor3=Color3.new(1,1,1),Font=Enum.Font.Gotham,TextSize=13,ClearTextOnFocus=false})
  round(b);return b
 end
 local function drag(handle,target,onTap)
  handle.Active=true
  local active,start,origin,moved
- table.insert(app.connections,input.InputBegan:Connect(function(io)
+ table.insert(app.connections,handle.InputBegan:Connect(function(io)
   if io.UserInputType==Enum.UserInputType.MouseButton1 or io.UserInputType==Enum.UserInputType.Touch then
-   if not target.Visible or not handle.Visible or input:GetFocusedTextBox()then return end
-   local point=Vector2.new(io.Position.X,io.Position.Y)
-   local pos,size=handle.AbsolutePosition,handle.AbsoluteSize
-   if point.X<pos.X or point.X>pos.X+size.X or point.Y<pos.Y or point.Y>pos.Y+size.Y then return end
    active=io;start=Vector2.new(io.Position.X,io.Position.Y);origin=target.Position;moved=false
   end
  end))
@@ -45,10 +48,8 @@ local function drag(handle,target,onTap)
    local delta=Vector2.new(io.Position.X,io.Position.Y)-start
    if delta.Magnitude>6 then moved=true end
    if moved then
-    local view=workspace.CurrentCamera.ViewportSize
-    local x=origin.X.Scale*view.X+origin.X.Offset+delta.X
-    local y=origin.Y.Scale*view.Y+origin.Y.Offset+delta.Y
-    target.Position=UDim2.fromOffset(math.clamp(x,0,math.max(0,view.X-target.AbsoluteSize.X)),math.clamp(y,0,math.max(0,view.Y-50)))
+    local v=workspace.CurrentCamera.ViewportSize
+    target.Position=UDim2.fromOffset(math.clamp(origin.X.Scale*v.X+origin.X.Offset+delta.X,0,math.max(0,v.X-target.AbsoluteSize.X)),math.clamp(origin.Y.Scale*v.Y+origin.Y.Offset+delta.Y,0,math.max(0,v.Y-target.AbsoluteSize.Y)))
    end
   end
  end))
@@ -58,135 +59,197 @@ local function drag(handle,target,onTap)
   end
  end))
 end
-local header=make('Frame',panel,{Name='DragHeader',BackgroundTransparency=1,Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(465,64)})
-text(header,'Catalog Pixel',18,8,390,30,18)
-text(header,'v2.0.0 · Local preview · P to toggle',18,37,390,20,11)
+local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
+local title=text(header,'Catalog Pixel',12,7,170,22,14)
+local subtitle=text(header,'v2.1.0',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
-local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=20,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(48,48),Position=UDim2.fromScale(.01,.58)})
+local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
 local function toggle()panel.Visible=not panel.Visible end
 drag(logo,logo,toggle)
-button(panel,'—',470,12,38,32,toggle)
-button(panel,'X',516,12,36,32,function()app:close()end,Color3.fromRGB(159,57,67))
-table.insert(app.connections,input.InputBegan:Connect(function(io,processed)
- if io.KeyCode==Enum.KeyCode.P and not input:GetFocusedTextBox()then toggle()end
-end))
-local page=make('Frame',panel,{Name='Page',Position=UDim2.fromOffset(14,112),Size=UDim2.fromOffset(542,548),BackgroundTransparency=1})
-status=text(panel,'Ready · local display',16,664,535,20,11);status.TextColor3=muted
+table.insert(app.connections,input.InputBegan:Connect(function(io)if io.KeyCode==Enum.KeyCode.P and not input:GetFocusedTextBox()then toggle()end end))
+local page=make('Frame',panel,{Name='Page',Position=UDim2.fromOffset(12,100),BackgroundTransparency=1})
+status=text(panel,'Ready',12,0,W,18,10);status.TextColor3=muted
 local selected,category='','Units'
 local subtype='Pet'
-local rarity=0
-local query=''
+local rarity,query=0,''
 local render
+local scrolls={}
+local tabs={}
+local function rememberScroll()
+ local list=page:FindFirstChild('Catalog');if list then scrolls[app.renderedKey or(category..':'..subtype)]=list.CanvasPosition end
+end
+local modeButton
+function app:setLayout(value)
+ rememberScroll();layout=value=='Mini'and'Mini'or'Full';settings.layout=layout;save();resize()
+ self.layout=layout
+ page.Size=UDim2.fromOffset(W,panelH-130);status.Position=UDim2.fromOffset(12,panelH-24);status.Size=UDim2.fromOffset(W,18)
+ modeButton.Text=layout=='Mini'and'Full'or'Mini'
+ for i,b in ipairs(tabs)do b.Position=UDim2.fromOffset(12+(i-1)*(W+5)/5,60);b.Size=UDim2.fromOffset((W-20)/5,30)end
+ if render then render()end
+end
+modeButton=button(panel,'Mini',0,10,48,32,function()app:setLayout(layout=='Mini'and'Full'or'Mini')end)
+modeButton.Position=UDim2.new(1,-150,0,10)
+local hide=button(panel,'P',0,10,40,32,toggle);hide.Position=UDim2.new(1,-96,0,10)
+local exit=button(panel,'X',0,10,36,32,function()app:close()end,Color3.fromRGB(164,47,72));exit.Position=UDim2.new(1,-48,0,10)
+table.insert(app.connections,workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(resize))
 local function rarityName(n,kind)
- local info
- if kind=='Gear'then info=require(RS.Shared.Meta).GearRarities[n]
- elseif kind=='Pet'then info=Pets.Rarities[n]
- else info=n==6 and Defs.DivineRarity or n==5 and Defs.SecretRarity or Defs.Rarities[n]end
+ local info=kind=='Gear'and realMeta.GearRarities[n]or kind=='Pet'and Pets.Rarities[n]or kind=='PetSkin'and Pets.SkinRarity[n]or(n==6 and Defs.DivineRarity or n==5 and Defs.SecretRarity or Defs.Rarities[n])
  return type(info)=='table'and info.name or tostring(n)
 end
 local function rows(kindOverride)
  local kind=kindOverride or(category=='Units'and'Units'or subtype)
- local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or Pets.Stack
+ local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or kind=='PetSkin'and Pets.Skins or Pets.Stack
  local list={}
- for key,def in pairs(defs)do
-  if type(def)=='table'and type(key)=='string'then
-   local name=def.name or key
-   local r=kind=='Units'and(def.born and(def.divine and 6 or 5)or def.rarity)or def.rarity or def.r or 0
-   if(rarity==0 or kind~='Units'or r==rarity)and(name..' '..key):lower():find(query:lower(),1,true)then table.insert(list,{key=key,name=name,rarity=r,def=def})end
-  end
- end
+ for key,def in pairs(defs)do if type(def)=='table'and type(key)=='string'then
+  local name=def.name or key
+  local r=kind=='Units'and(def.born and(def.divine and 6 or 5)or def.rarity)or def.rarity or def.r or 0
+  if(rarity==0 or kind~='Units'or r==rarity)and(name..' '..key):lower():find(query:lower(),1,true)then table.insert(list,{key=key,name=name,rarity=r,def=def})end
+ end end
  table.sort(list,function(a,b)if a.rarity~=b.rarity then return a.rarity>b.rarity end;return a.name<b.name end)
  return list
 end
-local function numberEdit(parent,label,key,x,y,w)
- text(parent,label,x,y,w,18,11)
- local edit=box(parent,opts[key],x,y+21,w,32)
- local function commit()opts[key]=amount(edit.Text);edit.Text=tostring(opts[key])end
- edit.FocusLost:Connect(commit)
- return commit
-end
-local function cycle(parent,label,values,get,set,x,y,w)
- local b
- b=button(parent,label..': '..tostring(get()),x,y,w,32,function()
-  local i=table.find(values,get())or 0;set(values[i%#values+1]);b.Text=label..': '..tostring(get())
- end)
- return b
-end
 local function selection(parent,row)
  local kind=category=='Units'and'Units'or subtype
- text(parent,row.name..' · '..rarityName(row.rarity,kind),10,3,520,28,15)
+ text(parent,row.name,8,3,W-24,24,13)
+ local width=W-20;local y=32
+ local function line(columns,height)
+  local frame=make('Frame',parent,{Size=UDim2.fromOffset(width,height),Position=UDim2.fromOffset(8,y),BackgroundTransparency=1})
+  y+=height+8
+  return frame,(width-(columns-1)*8)/columns
+ end
+ local function edit(frame,label,key,x,w,maxValue)
+  text(frame,label,x,0,w,16,10)
+  local b=box(frame,opts[key],x,19,w,30)
+  local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save()end
+  b.FocusLost:Connect(commit);return commit
+ end
+ local function cycle(frame,label,values,get,set,x,w)
+  local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save();b.Text=label..': '..tostring(get())end)
+  return b
+ end
  if kind=='Units'then
-  local commitBag=numberEdit(parent,'Inventory copies','bagAmount',8,40,245)
-  local commitSpawn=numberEdit(parent,'Heroes copies','spawnAmount',277,40,250)
-  local bag=button(parent,'Add / Open Bag',8,104,245,38,function()commitBag();app:addUnitCopies(row.key,opts.bagAmount);openNative('Item',Pets.UnitStacks[row.key].key)end)
-  if not Pets.UnitStacks[row.key]then bag.Text='No inventory item';bag.Active=false;bag.AutoButtonColor=false end
-  button(parent,'Spawn → Heroes',277,104,250,38,function()commitSpawn();app:spawnUnit(row.key,opts.spawnAmount);openNative('Units')end)
-  button(parent,'Open Inventory',8,157,245,36,function()openNative('Item')end)
-  button(parent,'Open Heroes',277,157,250,36,function()openNative('Units')end)
+  local f,w=line(2,50);local bag=edit(f,'Bag copies','bagAmount',0,w);local spawn=edit(f,'Heroes copies','spawnAmount',w+8,w)
+  local l,lw=line(2,50);local level=edit(l,'Level (1–80)','unitLevel',0,lw,80)
+  for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
+   button(l,Defs.FighterSkinOn(state,row.key)and'Skin: ON'or'Skin: OFF',lw+8,19,lw,30,function()app:setUnitSkin(row.key,not Defs.FighterSkinOn(state,row.key));render()end);break
+  end end
+  local a,aw=line(2,36)
+  local add=button(a,'Add to Bag',0,0,aw,36,function()bag();app:addUnitCopies(row.key,opts.bagAmount);refreshNative()end,blue)
+  if not Pets.UnitStacks[row.key]then add.Text='No Bag item';add.Interactable=false end
+  button(a,'Spawn Heroes',aw+8,0,aw,36,function()spawn();level();app:spawnUnit(row.key,opts.spawnAmount,opts.unitLevel);refreshNative()end,blue)
+  local o,ow=line(2,34);button(o,'Open Bag',0,0,ow,34,function()openNative('Item')end);button(o,'Open Heroes',ow+8,0,ow,34,function()openNative('Units')end)
  elseif kind=='Pet'then
-  local commit=numberEdit(parent,'Quantity','amount',8,34,110)
-  if not table.find({'S','A','B','C','D'},opts.quality)then opts.quality='S'end
-  cycle(parent,'Roll',{'S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,130,55,110)
-  cycle(parent,'Stars',{0,1,2,3,4,5},function()return opts.stars end,function(v)opts.stars=v end,250,55,110)
-  cycle(parent,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,371,55,156)
+  if opts.quality=='X'then opts.quality='S'end
+  local f,w=line(2,50);local commit=edit(f,'Quantity','amount',0,w)
+  cycle(f,'Roll',{'S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,w+8,w).Position=UDim2.fromOffset(w+8,19)
+  local s,sw=line(2,32);cycle(s,'Stars',{0,1,2,3,4,5},function()return opts.stars end,function(v)opts.stars=v end,0,sw)
+  cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
   if row.def.shinyForms then
-   local forms={'Random'};for i=1,row.def.shinyForms do table.insert(forms,i)end
-   cycle(parent,'Shiny color',forms,function()return opts.form end,function(v)opts.form=v end,8,99,245)
-   local art=make('Frame',parent,{Name='ShinySwatches',Size=UDim2.fromOffset(250,40),Position=UDim2.fromOffset(277,95),BackgroundTransparency=1})
-   for i=1,row.def.shinyForms do local a=Pets.Art(row.key,i);local image=require(RS.Client.Assets).Id(a);local b=make('ImageButton',art,{Name='Form'..i,Image=image,ScaleType=Enum.ScaleType.Fit,BackgroundTransparency=1,Size=UDim2.fromOffset(46,40),Position=UDim2.fromOffset((i-1)*58,0)});b.Activated:Connect(function()opts.form=i;render()end)end
+   local f,fw=line(1,36);local forms={'Random',1,2,3,4}
+   cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
+   for i=1,row.def.shinyForms do
+    local b=make('ImageButton',f,{Name='Form'..i,Image=require(RS.Client.Assets).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
+    b.Activated:Connect(function()opts.form=i;save();render()end)
+   end
   end
-  button(parent,'Spawn → Pets',8,147,245,36,function()commit();local ids=app:add('Pet',row.key);initNative('PetsUI').Open(ids[1])end)
-  button(parent,'Open Pets',277,147,250,36,function()openNative('Pet')end)
-  button(parent,'Random all pets',8,192,519,30,function()
-   commit();for _=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1)end;openNative('Pet')
-  end)
+  local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
+  local t,tw=line(1,32);button(t,'Spawn random pets',0,0,tw,32,function()commit();for _=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1)end;refreshNative()end)
+ elseif kind=='PetSkin'then
+  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local a,aw=line(2,36);button(a,'Add Skin',0,0,aw,36,function()commit();app:addPetSkin(row.key,opts.amount);refreshNative()end,blue)
+  button(a,'Wear Skin',aw+8,0,aw,36,function()app:wearPetSkin(row.key);refreshNative()end,blue)
+  local o,ow=line(1,34);button(o,'Open Pets / Skins',0,0,ow,34,function()openNative('PetSkin')end)
+  local n,nw=line(1,34);text(n,'Wear uses the equipped pet; the native Skins tab lets you pick another pet.',0,0,nw,34,11)
  elseif kind=='Gear'then
-  local commit=numberEdit(parent,'Quantity','amount',8,40,150)
-  cycle(parent,'Quality',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,174,61,165)
-  cycle(parent,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,353,61,174)
-  button(parent,'Spawn → Gear',8,112,245,38,function()commit();app:add('Gear',row.key);openNative('Gear')end)
-  button(parent,'Open Gear',277,112,250,38,function()openNative('Gear')end)
-  text(parent,'Each piece rolls valid random stats for its quality. Equip replaces the selected hero’s displayed gear.',8,162,519,48,12)
+  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
+  cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
+  local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
+  local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
-  local commit=numberEdit(parent,'Quantity','amount',8,43,519)
-  button(parent,'Spawn / Add to Bag',8,120,245,40,function()commit();app:add('Item',row.key);openNative('Item',row.key)end)
-  button(parent,'Open Inventory',277,120,250,40,function()openNative('Item')end)
+  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Item',row.key);refreshNative()end,blue);button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Item',row.key)end)
+ end
+ parent.CanvasSize=UDim2.fromOffset(0,y+8)
+end
+local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
+local function readBoost(chip)
+ if not chip or not chip.Visible then return 0 end
+ for _,n in ipairs(chip:GetDescendants())do if n:IsA('TextLabel')then local p=n.Text:match('(%d+)%%');if p then return tonumber(p)end end end
+ return 0
+end
+function app:updateFriendBoost()
+ local original=friendSource()
+ if not self.bot then return end
+ if not self.friendChip and original then
+  self.friendChip=original:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=original.Parent;self.friendChip.ZIndex=original.ZIndex+1
+ end
+ if self.friendChip then
+  self.friendChip.Visible=true
+  local percent=readBoost(original)+5;self.friendPercent=percent
+  for _,n in ipairs(self.friendChip:GetDescendants())do if n:IsA('TextLabel')and n.Text:find('%%')then n.Text='+'..percent..'%'end end
  end
 end
-function app:spawnBot(name,level)
+function app:removeBot()
+ if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
+ self.bot=nil
+ if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
+ if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
+ localCall('Trade','cancel');tell('Bot removed')
+end
+function app:spawnBot(name)
  name=tostring(name):match('^%s*(.-)%s*$');assert(name~='','Enter a username')
- settings.partner=name;settings.botLevel=amount(level);save()
- self.bot={name=name,id=-100,level=settings.botLevel}
- local chip=ctx.hud:FindFirstChild('FriendBoostChip',true)
- if chip and not self.friendChip then
-  self.friendChip=chip:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=chip.Parent
-  self.friendChip.Visible=true;self.friendChip.ZIndex=chip.ZIndex+1
-  for _,n in ipairs(self.friendChip:GetDescendants())do if n:IsA('TextLabel')and n.Text:find('%%')then n.Text='+5%'end end
+ settings.partner=name;settings.botLevel=nil;save()
+ self.bot={name=name,id=-100};self:updateFriendBoost()
+ if self.joinNotice then self.joinNotice:Destroy()end
+ local notice,avatar,label
+ local template=self.nativeJoinSource
+ if template then
+  notice=template:Clone()
+  if notice then
+   notice.Name='BotJoined';notice.AnchorPoint=Vector2.new(.5,0);notice.Size=UDim2.fromOffset(400,60);notice.Position=UDim2.new(.5,0,0,16);notice.Visible=true;notice.Parent=gui
+   avatar=notice:FindFirstChild('Face_1',true);label=notice:FindFirstChild('ToastTitle',true)
+   self.nativeJoinTemplate=true
+  end
  end
- local notice=make('Frame',gui,{Name='BotJoined',Size=UDim2.fromOffset(400,60),Position=UDim2.new(.5,-200,0,22),BackgroundColor3=bg});round(notice)
- local image=make('ImageLabel',notice,{BackgroundTransparency=1,Size=UDim2.fromOffset(42,42),Position=UDim2.fromOffset(10,9),Image='rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150'})
- text(notice,name..' joined you',62,5,325,50,14)
+ if not notice then
+  notice=make('Frame',gui,{Name='BotJoined',Size=UDim2.fromOffset(400,60),Position=UDim2.new(.5,-200,0,16),BackgroundColor3=Color3.fromRGB(18,21,29)})
+  make('UICorner',notice,{CornerRadius=UDim.new(0,8)})
+  avatar=make('ImageLabel',notice,{Name='Avatar',BackgroundTransparency=1,Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(12,12),Image='rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150'})
+  make('UICorner',avatar,{CornerRadius=UDim.new(1,0)})
+  label=text(notice,name..' joined you',60,0,328,60,20);label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+ end
+ if label then label.Text=name..' joined you'end
+ self.joinNotice=notice
  task.spawn(function()
   local ok,id=pcall(P.GetUserIdFromNameAsync,P,name)
-  if ok and app.bot and app.bot.name==name then app.bot.id=id;if image.Parent then image.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end end
+  if ok and app.bot and app.bot.name==name then
+   app.bot.id=id
+   if avatar and avatar.Parent then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end
+   local infoOk,infos=pcall(function()return game:GetService('UserService'):GetUserInfosByUserIdsAsync({id})end)
+   if infoOk and infos[1]and label and label.Parent then label.Text=infos[1].DisplayName..' joined you'end
+  end
  end)
- task.delay(5,function()if notice.Parent then notice:Destroy()end end)
- tell('Local bot ready · '..name)
- return self.bot
+ task.delay(6,function()if notice.Parent then notice:Destroy()end end)
+ tell('Bot joined · local preview');return self.bot
 end
+local boostClock=0
+table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
+ if os.clock()-boostClock>.5 then boostClock=os.clock();app:updateFriendBoost()end
+end))
 local function tradePage()
- text(page,'Trade with bot · Local only',0,0,535,30,16)
- local target=box(page,settings.partner or'',0,40,366,40);target.PlaceholderText='Username'
- local level=box(page,settings.botLevel or 50,379,40,162,40)
- button(page,'Spawn bot in server',0,94,541,42,function()app:spawnBot(target.Text,level.Text)end)
- button(page,'Bot invites you',0,150,260,42,function()app:inviteBot()end)
- button(page,'Open Trade UI',276,150,265,42,function()app:openTrade(target.Text)end)
- button(page,'Partner Ready',0,207,260,38,function()app:partnerReady()end)
- button(page,'Clear Trade',276,207,265,38,function()localCall('Trade','cancel')end)
- text(page,'Use + GEAR, + PET and + ITEM in the native Trade window to offer copies from your local inventory.',0,270,535,62,13)
- button(page,'Open Inventory',0,354,171,38,function()openNative('Item')end)
- button(page,'Open Pets',184,354,171,38,function()openNative('Pet')end)
- button(page,'Open Gear',368,354,173,38,function()openNative('Gear')end)
- text(page,'P or the draggable CP logo toggles this panel. The panel stays above Trade and item pickers.',0,425,535,58,13)
+ text(page,'Trade bot · Local',0,0,W,24,14)
+ local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username'
+ local half=(W-8)/2
+ button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue)
+ button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end)
+ button(page,'Bot invites you',0,126,half,36,function()app:inviteBot()end,blue)
+ button(page,'Open Trade',half+8,126,half,36,function()app:openTrade(target.Text)end)
+ button(page,'Partner Ready',0,172,half,36,function()app:partnerReady()end)
+ button(page,'Cancel Trade',half+8,172,half,36,function()localCall('Trade','cancel')end)
+ text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,225,W,44,12)
+ button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
+ button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
+ button(page,'Open Gear',0,332,W,34,function()openNative('Gear')end)
 end
