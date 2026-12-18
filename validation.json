@@ -120,5 +120,19 @@
     ],
     "ok": true,
     "scriptAboveNative": true
+  },
+  "publicLoader": {
+    "ok": true,
+    "finished": true,
+    "loaderBytes": 761,
+    "started": true,
+    "scriptAboveNative": true,
+    "exactClient": true,
+    "cacheVersion": "2.0.0",
+    "version": "2.0.0",
+    "cacheVerified": true,
+    "renamed": true,
+    "clientBytes": 38250,
+    "errors": []
   }
 }

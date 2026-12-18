@@ -3,7 +3,7 @@
 Local catalog for Anime Pixel Legends. Version 2.0.0. The Shop tab is intentionally empty.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/load.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel.lua"))()
 ```
 
 Run after the game HUD loads. The client uses the current game's own Inventory, Heroes, Pets, Gear and Trade modules in an isolated local data context. Catalog actions do not grant server items, change real equipment, submit trades or provide a real friend bonus. Bot invitations and the Friends badge are local previews.
