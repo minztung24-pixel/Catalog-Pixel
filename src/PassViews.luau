@@ -1,0 +1,119 @@
+-- Synchronize local presentation adapters without changing server ownership/settings.
+;(function()
+ local clock=require(clientModule('BattleClock'))
+ local realSpeed=clock.speed
+ local setClock=clock.set
+ local speedRoot,speedOriginal,speedVisible,speedWatch,speedInteractable
+ local lastVip
+ local skipLabels=setmetatable({},{__mode='k'})
+ local skipButton=ctx.hud:FindFirstChild('AutoSkip',true)
+ table.insert(app.connections,ctx.hud.DescendantAdded:Connect(function(node)
+  if node:IsA('GuiButton')then task.defer(function()if not app.dead and node.Parent and node.Name=='AutoSkip'then skipButton=node end end)end
+ end))
+ local function speedEnabled()return Defs.HasPass(state,'speed')end
+ local function paintSpeed()
+  if not speedRoot then return end
+  for _,node in ipairs(speedRoot:GetDescendants())do
+   if node:IsA('TextLabel')and node.Text:match('^%d+x$')then node.Text=clock.speed..'x'end
+  end
+  if speedRoot:IsA('TextButton')then speedRoot.Text=clock.speed..'x'end
+ end
+ function app:setPreviewSpeed(value)
+  local selected=math.clamp(math.floor(tonumber(value)or 1),1,Defs.MaxSpeed(state))
+  settings.previewSpeed=selected;state.speed=selected;setClock(selected);paintSpeed();save(true)
+  if not speedRoot then liveUI.ShowSpeed(selected)end
+  if self.modules.MoreUI then self.notifyNative()end
+  return selected
+ end
+ local function releaseSpeed()
+  if speedWatch then speedWatch:Disconnect();speedWatch=nil end
+  if speedRoot then speedRoot:Destroy();speedRoot=nil end
+  if speedOriginal and speedOriginal.Parent then speedOriginal.Interactable=speedInteractable end
+  speedOriginal=nil;setClock(realSpeed);liveUI.ShowSpeed(realSpeed)
+ end
+ local function syncSpeed()
+  if not speedEnabled()then if speedOriginal then releaseSpeed()end;return end
+  local original=hudRefs.speed or ctx.hud:FindFirstChild('Speed',true)
+  if not original or not original:IsA('GuiButton')then return end
+  if speedOriginal~=original or not speedRoot or not speedRoot.Parent then
+   if speedOriginal then releaseSpeed()end
+   speedOriginal=original;speedVisible=original.Visible;speedInteractable=original.Interactable
+   speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=original.Parent
+   speedRoot.ZIndex=original.ZIndex+1;original.Interactable=false
+   speedRoot:SetAttribute('CatalogPixelCosmetic',true)
+   speedRoot.Activated:Connect(function()app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)end)
+   speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible end end)
+   setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
+  end
+  speedRoot.Position=original.Position;speedRoot.Size=original.Size;speedRoot.AnchorPoint=original.AnchorPoint
+  speedRoot.Visible=speedVisible;paintSpeed()
+ end
+ local target=clock.set
+ if type(hookfunction)=='function'then
+  local ok,previous=pcall(hookfunction,target,function(value)
+   realSpeed=math.clamp(math.floor(tonumber(value)or Defs.DefaultSpeed),1,Defs.Speeds)
+   return setClock(speedEnabled()and(settings.previewSpeed or realSpeed)or realSpeed)
+  end)
+  if ok and type(previous)=='function'then setClock=previous;table.insert(app.restoreCallbacks,function()hookfunction(target,previous)end)end
+ end
+ function app:syncPassViews()
+  if self.dead then return end
+  syncSpeed()
+  local rank=Defs.VipLevel(state)
+  local actual=hudRefs.vip and hudRefs.vip:GetAttribute('VipLevel')
+  if hudRefs.drawVip and(lastVip~=rank or actual~=rank)then hudRefs.drawVip(rank);lastVip=rank end
+  local button=skipButton and skipButton.Parent and skipButton
+  if button then for _,node in ipairs(button:GetDescendants())do
+   if node:IsA('TextLabel')and node.Text:find('SKIP ANIMATION:',1,true)then
+    local entry=skipLabels[node]
+    if Defs.HasPass(state,'autoskip')then
+     if not entry then
+      entry={text=node.Text};skipLabels[node]=entry
+      entry.connection=node:GetPropertyChangedSignal('Text'):Connect(function()
+       if entry.painting or not Defs.HasPass(state,'autoskip')then return end
+       entry.text=node.Text;entry.painting=true;node.Text=settings.previewSkip~=false and'SKIP ANIMATION: ON'or'SKIP ANIMATION: OFF';entry.painting=false
+      end)
+     end
+     entry.painting=true;node.Text=settings.previewSkip~=false and'SKIP ANIMATION: ON'or'SKIP ANIMATION: OFF';entry.painting=false
+    elseif entry then entry.connection:Disconnect();node.Text=entry.text;skipLabels[node]=nil end
+   end
+  end end
+ end
+ local originalSkip=liveUI.AutoSkipOn
+ local nativeVip=hudRefs.drawVip
+ if type(nativeVip)=='function'and type(hookfunction)=='function'then
+  local previous
+  local ok,prior=pcall(hookfunction,nativeVip,function(rank)return previous(app.dead and rank or Defs.VipLevel(state))end)
+  if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(nativeVip,prior)end)end
+ end
+ if type(hookfunction)=='function'then
+  local prior
+  local ok,old=pcall(hookfunction,originalSkip,function()
+   if app.dead or not Defs.HasPass(state,'autoskip')then return prior()end
+   return settings.previewSkip~=false
+  end)
+  if ok and type(old)=='function'then prior=old;table.insert(app.restoreCallbacks,function()hookfunction(originalSkip,old)end)end
+ end
+ local toggleSkip=liveUI.ToggleAutoSkip
+ if type(hookfunction)=='function'then
+  local previous
+  local ok,prior=pcall(hookfunction,toggleSkip,function()
+   if not app.dead and Defs.HasPass(state,'autoskip')then
+    settings.previewSkip=settings.previewSkip==false;state.opts=state.opts or{};state.opts.skipSummon=settings.previewSkip
+    save(true);app:syncPassViews();return
+   end
+   return previous()
+  end)
+  if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(toggleSkip,prior)end)end
+ end
+ local elapsed=0
+ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+  elapsed+=dt;if elapsed<.2 then return end;elapsed=0;app:syncPassViews()
+ end))
+ table.insert(app.restoreCallbacks,function()
+  releaseSpeed();if hudRefs.drawVip then hudRefs.drawVip(Defs.VipLevel(ctx.data()))end
+  for node,entry in pairs(skipLabels)do entry.connection:Disconnect();if node.Parent then node.Text=entry.text end end
+ end)
+ app.previewSpeedButton=function()return speedRoot end
+ app:syncPassViews()
+end)()

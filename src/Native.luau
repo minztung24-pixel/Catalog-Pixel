@@ -473,6 +473,15 @@ end
 localCall=function(channel,action,a,b,c)
  if channel=='Trade'then return tradeCall(action,a,b,c)end
  if channel=='Gift'then return app:shopCall(action,a,b,c)end
+ if channel=='Setting'then
+  if action=='speed'then app:setPreviewSpeed(a)
+  elseif action=='opt'and type(a)=='table'then
+   state.opts=state.opts or{};state.opts[a[1]]=a[2]
+   if a[1]=='skipSummon'then settings.previewSkip=a[2]end
+   save(true)
+  else return {ok=false,msg='This setting is outside the local preview'}end
+  return {ok=true}
+ end
  if channel=='Pet'then
   if action=='equip'then if not state.petBag[a]then return {ok=false,msg='Pet missing'}end;state.petId=a;updatePetView()
   elseif action=='unequip'then state.petId=nil;updatePetView()

@@ -10,6 +10,7 @@ local routes={
   openNative('Units');return initNative('TeamUI').OpenDetail(key,...)
  end},
  ShopUI={Open=function(tab)return app:openShop(tab)end},
+ MoreUI={OpenSettings=function(...)return initNative('MoreUI').OpenSettings(...)end},
  GiftUI={Open=function(gift)return app:openGift(gift.key)end},
  UI={OpenCosmetics=function(key)return openCosmetics(key)end}
 }

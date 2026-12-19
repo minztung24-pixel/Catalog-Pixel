@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.9
+-- Catalog Pixel local catalog. v2.3.10
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -55,7 +55,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.9',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.10',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -114,7 +114,7 @@ for k,v in pairs(settings.removed or{})do
  elseif v==true then state[k]=nil end
 end
 for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','teamSlots'})do state[k]=state[k]or{}end
-local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin','passOwn','crownXP','gems','paidGems','packs'}
+local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin','passOwn','crownXP','gems','paidGems','packs','speed','opts'}
 for _,def in pairs(Pets.Stack)do table.insert(tracked,def.field)end
 local function same(a,b)
  if type(a)~=type(b)then return false end
@@ -779,6 +779,15 @@ end
 localCall=function(channel,action,a,b,c)
  if channel=='Trade'then return tradeCall(action,a,b,c)end
  if channel=='Gift'then return app:shopCall(action,a,b,c)end
+ if channel=='Setting'then
+  if action=='speed'then app:setPreviewSpeed(a)
+  elseif action=='opt'and type(a)=='table'then
+   state.opts=state.opts or{};state.opts[a[1]]=a[2]
+   if a[1]=='skipSummon'then settings.previewSkip=a[2]end
+   save(true)
+  else return {ok=false,msg='This setting is outside the local preview'}end
+  return {ok=true}
+ end
  if channel=='Pet'then
   if action=='equip'then if not state.petBag[a]then return {ok=false,msg='Pet missing'}end;state.petId=a;updatePetView()
   elseif action=='unequip'then state.petId=nil;updatePetView()
@@ -844,6 +853,7 @@ local routes={
   openNative('Units');return initNative('TeamUI').OpenDetail(key,...)
  end},
  ShopUI={Open=function(tab)return app:openShop(tab)end},
+ MoreUI={OpenSettings=function(...)return initNative('MoreUI').OpenSettings(...)end},
  GiftUI={Open=function(gift)return app:openGift(gift.key)end},
  UI={OpenCosmetics=function(key)return openCosmetics(key)end}
 }
@@ -1661,7 +1671,8 @@ function app:setGamePass(key,on)
  state.passOwn=state.passOwn or{}
  state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
  if key=='vip'and on~=true then state.crownXP=baseline.crownXP;settings.vipRank=nil end
- save(true);refreshNative();return Defs.HasPass(state,key)
+ if key=='speed'and not Defs.HasPass(state,key)then state.speed=ctx.data().speed;settings.previewSpeed=nil end
+ save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return Defs.HasPass(state,key)
 end
 function app:setAllGamePasses(on)
  self:batch(function()for _,row in ipairs(Defs.GamePasses)do self:setGamePass(row.key,on)end end)
@@ -1678,7 +1689,7 @@ function app:setVIP(rank)
  else
   state.crownXP=CrownTrack.Ranks[rank].xp;self:setGamePass('vip',true);settings.vipRank=rank
  end
- save(true);refreshNative();return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
+ save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
@@ -1847,79 +1858,191 @@ if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearP
 app.beforeSave=function()app:reconcileGearTeam()end
 if app:reconcileGearTeam()then save(true)end
 
--- Cosmetic equipment squares follow the native battle card, including card rebuilds.
-local gearCards={}
-local function battleCards()
- for _,value in pairs(debug.getupvalues(liveUI.RebuildCards))do
-  if type(value)=='table'then
-   for _,entry in pairs(value)do
+-- Local ability presentation follows native item definitions and battle-clock time.
+do
+ local gearCards={}
+ local controlled=setmetatable({},{__mode='k'})
+ local timers=setmetatable({},{__mode='k'})
+ local clock=require(clientModule('BattleClock'))
+ local field=require(clientModule('Field'))
+ local effects,effectsLayer
+ local function battleCards()
+  for _,value in pairs(debug.getupvalues(liveUI.RebuildCards))do
+   if type(value)=='table'then for _,entry in pairs(value)do
     if type(entry)=='table'and typeof(rawget(entry,'card'))=='Instance'and type(rawget(entry,'v'))=='table'and rawget(entry,'gearRow')then return value end
-   end
+   end end
   end
+  return {}
  end
- return {}
-end
-local function releaseGearCard(card,entry)
- if entry.watch then entry.watch:Disconnect()end
- if entry.native.Parent then entry.native.Visible=entry.visible end
- if entry.root.Parent then entry.root:Destroy()end
- gearCards[card]=nil
-end
-function app:updateGearCards()
- if self.dead then return end
- local active={}
- if settings.showTeamGearCards then
-  for _,descriptor in pairs(battleCards())do
+ local function replacement(view)
+  local real=ctx.data()
+  for slot=1,2 do
+   local shown=(state.equip[view.key]or{})[slot];local original=(real.equip[view.key]or{})[slot]
+   local a=shown and state.gear[shown];local b=original and real.gear[original]
+   if(a and a.t)~=(b and b.t)then return true end
+  end
+  return false
+ end
+ local function cooldown(view,key)
+  timers[view]=timers[view]or{}
+  local record=timers[view][key]
+  local native=view.gc and view.gc[key]
+  if not record then
+   local ability=Equip.Defs[key].ability;local first=ability.first or Equip.AbilityFirst
+   local remaining=first
+   for _,value in pairs(view.gc or{})do remaining=math.min(remaining,math.max(0,value.at-clock.now()))end
+   for _,ready in pairs(view.gr or{})do if ready then remaining=0;break end end
+   record={at=clock.now()+remaining,total=first};timers[view][key]=record
+  end
+  if native and native.at~=record.nativeAt then
+   record.nativeAt=native.at;record.at=native.at;record.total=native.total
+  end
+  local ready=view.gr and view.gr[key]==true
+  if ready and record.nativeReady~=true then record.at=clock.now()end
+  record.nativeReady=ready
+  return record
+ end
+ function app:gearCooldown(view,key)
+  if type(view)~='table'then view=field.View(view)end
+  if not view or not Equip.Defs[key]or not Equip.Defs[key].ability then return nil end
+  local record=cooldown(view,key);local left=math.max(0,record.at-clock.now())
+  return {ready=view.alive==true and left<=0,remaining=left,seconds=math.ceil(left/math.max(.1,clock.k)),total=record.total}
+ end
+ local function ownedType(view,key)
+  for _,id in ipairs(state.equip[view.key]or{})do if state.gear[id]and state.gear[id].t==key then return true end end
+  return false
+ end
+ function app:gearSignal(payload,ready)
+  local view=payload and field.View(payload.id);local key=payload and payload.item
+  if not view or not controlled[view]or not Equip.Defs[key]or not Equip.Defs[key].ability or not ownedType(view,key)then return end
+  local record=cooldown(view,key)
+  if ready~=nil then if ready then record.at=clock.now()else record.at=math.max(record.at,clock.now()+.1)end
+  else record.at=clock.now()+math.max(0,tonumber(payload.left)or 0);record.total=math.max(.1,tonumber(payload.total)or Equip.Defs[key].ability.cd)end
+ end
+ local function runEffects(payload)
+  if not effects then
+   local module=clientModule('GearAbilityEffects')
+   local context=nativeConstant(module,function(t)return typeof(rawget(t,'top'))=='Instance'end)
+   assert(context and context.top.Parent,'Native gear effects context unavailable')
+   effectsLayer=make('Frame',context.top,{Name='CatalogPixelGearEffects',BackgroundTransparency=1,Size=UDim2.fromScale(1,1)})
+   effectsLayer:SetAttribute('CatalogPixelCosmetic',true)
+   effects=loadNative('GearAbilityEffects');effects.Init({top=effectsLayer})
+  end
+  if not app.dead then effects.Event(payload)end
+ end
+ function app:activateGear(view,key)
+  if type(view)~='table'then view=field.View(view)end
+  if self.dead or not settings.showTeamGearCards or not view or not controlled[view]or not view.root.Parent or not ownedType(view,key)then return false end
+  local status=self:gearCooldown(view,key)
+  if not status or not status.ready then return false end
+  local targets={}
+  for _,foe in ipairs(field.Alive(view.side=='team'and'foe'or'team'))do table.insert(targets,foe.id)end
+  local ability=Equip.Defs[key].ability
+  if #targets==0 and not ability.self then return false end
+  local record=cooldown(view,key)
+  record.at=clock.now()+ability.cd;record.total=ability.cd
+  local ok,err=xpcall(function()runEffects({src=view.id,item=key,name=ability.name,fx=ability.fx,targets=targets})end,debug.traceback)
+  if not ok then record.at=clock.now();table.insert(self.errors,'Gear preview: '..tostring(err));return false end
+  self.metrics.gearAbilityEffects=(self.metrics.gearAbilityEffects or 0)+1
+  self.metrics.gearAbilityByItem=self.metrics.gearAbilityByItem or{}
+  local counter=tostring(view.id)..':'..key;self.metrics.gearAbilityByItem[counter]=(self.metrics.gearAbilityByItem[counter]or 0)+1
+  return true
+ end
+ local function paint(cell,view,key)
+  local status=app:gearCooldown(view,key);if not status then return end
+  local ready=status.ready;local progress=math.clamp(1-status.remaining/math.max(.1,status.total),0,1)
+  cell.Glow.Enabled=ready;cell.Glow.Color=math.floor(os.clock()*5)%2==0 and Kit.C.gold or Kit.C.white
+  cell.Tap.Visible=ready;cell.Shade.BackgroundTransparency=ready and 1 or(progress*.6+.15)
+  local label=(ready or status.remaining<=.4)and''or tostring(status.seconds)
+  if cell.Cd.Text~=label then cell.Cd.Text=label end
+ end
+ local function release(card,entry)
+  if entry.watch then entry.watch:Disconnect()end
+  if entry.native.Parent then entry.native.Visible=entry.visible end
+  if entry.root.Parent then entry.root:Destroy()end;gearCards[card]=nil
+ end
+ function app:updateGearCards()
+  if self.dead then return end
+  local active={};table.clear(controlled)
+  if settings.showTeamGearCards then for _,descriptor in pairs(battleCards())do
    local view=descriptor.v;local card=descriptor.card
-   if descriptor.mine and view.side=='team'and not view.summon and card.Parent and state.owned[view.key]~=nil then
-    active[card]=true
-    local entry=gearCards[card]
+   if descriptor.mine and view.side=='team'and view.alive and not view.summon and card.Parent and state.owned[view.key]~=nil then
+    controlled[view]=true;active[card]=true;local entry=gearCards[card]
     if not entry then
      local original=descriptor.gearRow
      local root=make('Frame',card,{Name='CatalogPixelGearRow',BackgroundTransparency=1,Size=original.Size,Position=original.Position,AnchorPoint=original.AnchorPoint,ZIndex=original.ZIndex})
      root:SetAttribute('CatalogPixelCosmetic',true)
-     entry={root=root,native=original,visible=original.Visible};gearCards[card]=entry
-     entry.watch=original:GetPropertyChangedSignal('Visible'):Connect(function()if settings.showTeamGearCards and original.Visible then original.Visible=false end end)
-     original.Visible=false
+     entry={root=root,native=original,visible=original.Visible,cells={}};gearCards[card]=entry
+     entry.watch=original:GetPropertyChangedSignal('Visible'):Connect(function()if settings.showTeamGearCards and original.Visible then original.Visible=false end end);original.Visible=false
     end
     entry.root.Position=descriptor.gearRow.Position;entry.root.Size=descriptor.gearRow.Size
-    local parts={view.key}
-    for slot=1,2 do
-     local id=(state.equip[view.key]or{})[slot]
-     local gear=id and state.gear[id]
-     table.insert(parts,gear and(id..':'..gear.t..':'..tostring(gear.r))or'-')
-    end
+    local parts={view.key,tostring(view)}
+    for slot=1,2 do local id=(state.equip[view.key]or{})[slot];local gear=id and state.gear[id];table.insert(parts,gear and(id..':'..gear.t..':'..tostring(gear.r))or'-')end
     local signature=table.concat(parts,'|')
     if entry.signature~=signature then
-     entry.signature=signature;entry.root:ClearAllChildren()
+     entry.signature=signature;entry.root:ClearAllChildren();entry.cells={};local seen={};local index=0
      for slot=1,2 do
-      local id=(state.equip[view.key]or{})[slot];local gear=id and state.gear[id]
-      if gear and Equip.Defs[gear.t]then
-       local cell=Kit.gearCell(entry.root,{t=gear.t,r=gear.r},{size=58,button=true,ZIndex=13})
-       cell.Name='Slot'..slot;cell.Position=UDim2.fromOffset(4+(slot-1)*64,0)
-       cell:SetAttribute('GearId',id);cell:SetAttribute('GearType',gear.t);cell:SetAttribute('Hero',view.key)
+      local id=(state.equip[view.key]or{})[slot];local gear=id and state.gear[id];local def=gear and Equip.Defs[gear.t]
+      if def and def.ability and not seen[gear.t]then
+       seen[gear.t]=true
+       local key=gear.t;local cell=Kit.gearCell(entry.root,{t=key,r=gear.r},{size=58,button=true,ZIndex=13})
+       cell.Name='Slot'..slot;cell.Position=UDim2.fromOffset(4+index*64,0);index+=1
+       cell:SetAttribute('GearId',id);cell:SetAttribute('GearType',key);cell:SetAttribute('Hero',view.key)
+       cell:SetAttribute('ViewId',view.id)
+       make('UIStroke',cell,{Name='Glow',Thickness=3,Color=Kit.C.gold,Enabled=false})
+       make('Frame',cell,{Name='Shade',BackgroundColor3=Color3.new(),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=14,Size=UDim2.fromScale(1,1)})
+       Kit.label({Name='Cd',Text='',max=22,ZIndex=15,strokeSize=2,Size=UDim2.fromScale(1,1),Parent=cell})
        Kit.label({Name='Tap',Text='TAP!',max=14,ZIndex=15,strokeSize=2,Size=UDim2.fromOffset(58,16),Position=UDim2.new(0,0,1,-16),Parent=cell,TextColor3=Kit.C.gold})
-       cell.Activated:Connect(function()openNative('Units');initNative('TeamUI').OpenDetail(view.key)end)
+       cell.Activated:Connect(function()app:activateGear(view,key)end)
+       entry.cells[key]=cell
       end
      end
     end
+    for key,cell in pairs(entry.cells)do
+     paint(cell,view,key)
+     if replacement(view)and ctx.data().auto==true and app:gearCooldown(view,key).ready then task.defer(function()app:activateGear(view,key)end)end
+    end
    end
+  end end
+  for card,entry in pairs(gearCards)do if not active[card]then release(card,entry)end end
+ end
+ function app:setGearCards(on)
+  settings.showTeamGearCards=on==true;save(true);self:updateGearCards();return settings.showTeamGearCards
+ end
+ app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent then table.insert(list,entry.root)end end;return list end
+ local original=require(clientModule('GearAbilityEffects')).Event
+ if type(hookfunction)=='function'then
+  local previous
+  local ok,prior=pcall(hookfunction,original,function(payload)
+   local view=payload and field.View(payload.src)
+   if not app.dead and settings.showTeamGearCards and view and controlled[view]and replacement(view)then return end
+   return previous(payload)
+  end)
+  if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(original,prior)end)end
+ end
+ for _,name in ipairs({'GearCd','GearReady'})do
+  local target=liveUI[name]
+  if type(hookfunction)=='function'then
+   local previous
+   local ok,prior=pcall(hookfunction,target,function(payload)
+    local result=previous(payload)
+    if not app.dead then if name=='GearReady'then app:gearSignal(payload,payload.on==true)else app:gearSignal(payload)end end
+    return result
+   end)
+   if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(target,prior)end)end
   end
  end
- for card,entry in pairs(gearCards)do if not active[card]then releaseGearCard(card,entry)end end
+ local elapsed=0
+ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+  elapsed+=dt;if elapsed<.15 then return end;elapsed=0
+  if settings.showTeamGearCards or next(gearCards)then app:updateGearCards()end
+ end))
+ table.insert(app.restoreCallbacks,function()
+  for card,entry in pairs(gearCards)do release(card,entry)end
+  if effectsLayer then effectsLayer:Destroy()end
+ end)
+ task.defer(function()app:updateGearCards()end)
 end
-function app:setGearCards(on)
- settings.showTeamGearCards=on==true;save(true);self:updateGearCards();return settings.showTeamGearCards
-end
-app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent then table.insert(list,entry.root)end end;return list end
-local gearCardClock=0
-table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
- gearCardClock+=dt
- if gearCardClock<.2 then return end;gearCardClock=0
- if settings.showTeamGearCards or next(gearCards)then app:updateGearCards()end
-end))
-table.insert(app.restoreCallbacks,function()for card,entry in pairs(gearCards)do releaseGearCard(card,entry)end end)
-task.defer(function()app:updateGearCards()end)
 
 local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
 local skinFields={fskin=true,fskinUn=true,skin=true}
@@ -2644,6 +2767,126 @@ local function hudPage()
  button(page,'Apply All',0,bottom,(W-8)/2,34,function()for k,b in pairs(edits)do app:applyHUD(k,b.Text)end end,blue)
  button(page,'Reset HUD',(W+8)/2,bottom,(W-8)/2,34,function()app:resetHUD()end)
 end
+
+-- Synchronize local presentation adapters without changing server ownership/settings.
+;(function()
+ local clock=require(clientModule('BattleClock'))
+ local realSpeed=clock.speed
+ local setClock=clock.set
+ local speedRoot,speedOriginal,speedVisible,speedWatch,speedInteractable
+ local lastVip
+ local skipLabels=setmetatable({},{__mode='k'})
+ local skipButton=ctx.hud:FindFirstChild('AutoSkip',true)
+ table.insert(app.connections,ctx.hud.DescendantAdded:Connect(function(node)
+  if node:IsA('GuiButton')then task.defer(function()if not app.dead and node.Parent and node.Name=='AutoSkip'then skipButton=node end end)end
+ end))
+ local function speedEnabled()return Defs.HasPass(state,'speed')end
+ local function paintSpeed()
+  if not speedRoot then return end
+  for _,node in ipairs(speedRoot:GetDescendants())do
+   if node:IsA('TextLabel')and node.Text:match('^%d+x$')then node.Text=clock.speed..'x'end
+  end
+  if speedRoot:IsA('TextButton')then speedRoot.Text=clock.speed..'x'end
+ end
+ function app:setPreviewSpeed(value)
+  local selected=math.clamp(math.floor(tonumber(value)or 1),1,Defs.MaxSpeed(state))
+  settings.previewSpeed=selected;state.speed=selected;setClock(selected);paintSpeed();save(true)
+  if not speedRoot then liveUI.ShowSpeed(selected)end
+  if self.modules.MoreUI then self.notifyNative()end
+  return selected
+ end
+ local function releaseSpeed()
+  if speedWatch then speedWatch:Disconnect();speedWatch=nil end
+  if speedRoot then speedRoot:Destroy();speedRoot=nil end
+  if speedOriginal and speedOriginal.Parent then speedOriginal.Interactable=speedInteractable end
+  speedOriginal=nil;setClock(realSpeed);liveUI.ShowSpeed(realSpeed)
+ end
+ local function syncSpeed()
+  if not speedEnabled()then if speedOriginal then releaseSpeed()end;return end
+  local original=hudRefs.speed or ctx.hud:FindFirstChild('Speed',true)
+  if not original or not original:IsA('GuiButton')then return end
+  if speedOriginal~=original or not speedRoot or not speedRoot.Parent then
+   if speedOriginal then releaseSpeed()end
+   speedOriginal=original;speedVisible=original.Visible;speedInteractable=original.Interactable
+   speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=original.Parent
+   speedRoot.ZIndex=original.ZIndex+1;original.Interactable=false
+   speedRoot:SetAttribute('CatalogPixelCosmetic',true)
+   speedRoot.Activated:Connect(function()app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)end)
+   speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible end end)
+   setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
+  end
+  speedRoot.Position=original.Position;speedRoot.Size=original.Size;speedRoot.AnchorPoint=original.AnchorPoint
+  speedRoot.Visible=speedVisible;paintSpeed()
+ end
+ local target=clock.set
+ if type(hookfunction)=='function'then
+  local ok,previous=pcall(hookfunction,target,function(value)
+   realSpeed=math.clamp(math.floor(tonumber(value)or Defs.DefaultSpeed),1,Defs.Speeds)
+   return setClock(speedEnabled()and(settings.previewSpeed or realSpeed)or realSpeed)
+  end)
+  if ok and type(previous)=='function'then setClock=previous;table.insert(app.restoreCallbacks,function()hookfunction(target,previous)end)end
+ end
+ function app:syncPassViews()
+  if self.dead then return end
+  syncSpeed()
+  local rank=Defs.VipLevel(state)
+  local actual=hudRefs.vip and hudRefs.vip:GetAttribute('VipLevel')
+  if hudRefs.drawVip and(lastVip~=rank or actual~=rank)then hudRefs.drawVip(rank);lastVip=rank end
+  local button=skipButton and skipButton.Parent and skipButton
+  if button then for _,node in ipairs(button:GetDescendants())do
+   if node:IsA('TextLabel')and node.Text:find('SKIP ANIMATION:',1,true)then
+    local entry=skipLabels[node]
+    if Defs.HasPass(state,'autoskip')then
+     if not entry then
+      entry={text=node.Text};skipLabels[node]=entry
+      entry.connection=node:GetPropertyChangedSignal('Text'):Connect(function()
+       if entry.painting or not Defs.HasPass(state,'autoskip')then return end
+       entry.text=node.Text;entry.painting=true;node.Text=settings.previewSkip~=false and'SKIP ANIMATION: ON'or'SKIP ANIMATION: OFF';entry.painting=false
+      end)
+     end
+     entry.painting=true;node.Text=settings.previewSkip~=false and'SKIP ANIMATION: ON'or'SKIP ANIMATION: OFF';entry.painting=false
+    elseif entry then entry.connection:Disconnect();node.Text=entry.text;skipLabels[node]=nil end
+   end
+  end end
+ end
+ local originalSkip=liveUI.AutoSkipOn
+ local nativeVip=hudRefs.drawVip
+ if type(nativeVip)=='function'and type(hookfunction)=='function'then
+  local previous
+  local ok,prior=pcall(hookfunction,nativeVip,function(rank)return previous(app.dead and rank or Defs.VipLevel(state))end)
+  if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(nativeVip,prior)end)end
+ end
+ if type(hookfunction)=='function'then
+  local prior
+  local ok,old=pcall(hookfunction,originalSkip,function()
+   if app.dead or not Defs.HasPass(state,'autoskip')then return prior()end
+   return settings.previewSkip~=false
+  end)
+  if ok and type(old)=='function'then prior=old;table.insert(app.restoreCallbacks,function()hookfunction(originalSkip,old)end)end
+ end
+ local toggleSkip=liveUI.ToggleAutoSkip
+ if type(hookfunction)=='function'then
+  local previous
+  local ok,prior=pcall(hookfunction,toggleSkip,function()
+   if not app.dead and Defs.HasPass(state,'autoskip')then
+    settings.previewSkip=settings.previewSkip==false;state.opts=state.opts or{};state.opts.skipSummon=settings.previewSkip
+    save(true);app:syncPassViews();return
+   end
+   return previous()
+  end)
+  if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(toggleSkip,prior)end)end
+ end
+ local elapsed=0
+ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+  elapsed+=dt;if elapsed<.2 then return end;elapsed=0;app:syncPassViews()
+ end))
+ table.insert(app.restoreCallbacks,function()
+  releaseSpeed();if hudRefs.drawVip then hudRefs.drawVip(Defs.VipLevel(ctx.data()))end
+  for node,entry in pairs(skipLabels)do entry.connection:Disconnect();if node.Parent then node.Text=entry.text end end
+ end)
+ app.previewSpeedButton=function()return speedRoot end
+ app:syncPassViews()
+end)()
 
 function render()
  rememberScroll()

@@ -37,7 +37,8 @@ function app:setGamePass(key,on)
  state.passOwn=state.passOwn or{}
  state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
  if key=='vip'and on~=true then state.crownXP=baseline.crownXP;settings.vipRank=nil end
- save(true);refreshNative();return Defs.HasPass(state,key)
+ if key=='speed'and not Defs.HasPass(state,key)then state.speed=ctx.data().speed;settings.previewSpeed=nil end
+ save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return Defs.HasPass(state,key)
 end
 function app:setAllGamePasses(on)
  self:batch(function()for _,row in ipairs(Defs.GamePasses)do self:setGamePass(row.key,on)end end)
@@ -54,7 +55,7 @@ function app:setVIP(rank)
  else
   state.crownXP=CrownTrack.Ranks[rank].xp;self:setGamePass('vip',true);settings.vipRank=rank
  end
- save(true);refreshNative();return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
+ save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
