@@ -17,12 +17,49 @@ local nativeLoads={}
 local nativeInitializations={}
 local initializedModules={}
 local serviceProxies={}
+local dataChanged=Instance.new('BindableEvent')
+local localPlayerData={Get=data,Data=data,IsLoaded=function()return true end,WaitUntilLoaded=function()return state end,
+ Changed=function(fn)local c=dataChanged.Event:Connect(fn);table.insert(app.connections,c);return function()c:Disconnect()end end,
+ On=function()return function()end end,WaitForReplyData=function()end}
+function localPlayerData.Predict(fn,args)
+ if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save(true);return result end end
+end
+function localPlayerData.PredictDuring(_,_,invoke)return invoke()end
+local dataNoticePending=false
+app.notifyNative=function()
+ if dataNoticePending or app.dead then return end;dataNoticePending=true
+ task.defer(function()
+  dataNoticePending=false;if app.dead then return end
+  local changed={};for k in pairs(state)do changed[k]=true end
+  dataChanged:Fire(changed)
+ end)
+end
+table.insert(app.restoreCallbacks,function()dataChanged:Destroy()end)
+local localScreens={Use=function(name)
+ return setmetatable({},{__index=function(_,key)return loadNative(name)[key]end})
+end,IsPort=function(name)return clientModule(name).Parent.Name=='Screens'end}
+local isolatedModules={Hud=true,Windows=true,Components=true,Pieces=true,Request=true,HeroesNav=true,WindowTabs=true,MoreNav=true,ArenaNav=true,CharmArt=true}
+local localState,localVide
+local function nativeConstant(module,predicate)
+ local seen={}
+ local function scan(fn,depth)
+  if type(fn)~='function'or seen[fn]or depth>6 then return end;seen[fn]=true
+  for _,v in pairs(debug.getupvalues(fn))do
+   if type(v)=='table'and predicate(v)then return v end
+   if type(v)=='function'then local result=scan(v,depth+1);if result then return result end end
+  end
+ end
+ for _,fn in pairs(require(module))do local result=scan(fn,0);if result then return result end end
+end
 local function ownedService(name)
  if serviceProxies[name]then return serviceProxies[name]end
  local real=game:GetService(name)
  local proxy=setmetatable({},{__index=function(_,key)
   local value=real[key]
-  if typeof(value)=='RBXScriptSignal'then return {Connect=function(_,fn)local c=value:Connect(fn);table.insert(app.connections,c);return c end,Wait=function()return value:Wait()end}end
+  if typeof(value)=='RBXScriptSignal'then return {
+   Connect=function(_,fn)local c=value:Connect(fn);table.insert(app.connections,c);return c end,
+   Once=function(_,fn)local c=value:Once(fn);table.insert(app.connections,c);return c end,
+   Wait=function()return value:Wait()end}end
   if type(value)=='function'then return function(_,...)return value(real,...)end end
   return value
  end})
@@ -42,14 +79,43 @@ app.statsForHero=displayMeta.FighterStats
 local function sandboxRequire(module)
  if module==RS.Shared.Net then return fakeNet end
  if module==RS.Shared.Defs and shopDefs then return shopDefs end
- if module==RS.Client.Purchase then return purchaseProxy end
+ if module==clientModule('Purchase')then return purchaseProxy end
  if module==RS.Shared.Meta then return displayMeta end
- if module==RS.Client.PlayerData then
-  return {Get=data,Data=data,Changed=function()return {Disconnect=function()end}end,On=function()return {Disconnect=function()end}end,WaitForReplyData=function()end,Predict=function(fn,args)
-   if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save(true);return result end end
-  end}
+ if module==clientModule('PlayerData')then return localPlayerData end
+ if module.Name=='Screens'and module.Parent==RS.Client then return localScreens end
+ if module.Name=='State'and module.Parent==RS.Client then
+  if not localState then
+   local real=require(module);local store=real.new(localPlayerData)
+   localState=table.clone(real);for k,v in pairs(store)do localState[k]=v end
+   localState.HudScale=function()return nativeScale.Scale end
+   table.insert(app.restoreCallbacks,store.Destroy)
+  end
+  return localState
  end
- if module.Parent==RS.Client and(module.Name=='UIKit'or module.Name=='Menus'or module.Name:match('UI$'))then return loadNative(module.Name)end
+ if module.Name=='VideSetup'and module.Parent==RS.Client then
+  if not localVide then
+   localVide=table.clone(require(module))
+   for _,key in ipairs({'root','mount'})do local original=localVide[key]
+    localVide[key]=function(...)
+     local results={original(...)}
+     if type(results[1])=='function'then
+      local dispose,disposed=results[1],false
+      results[1]=function()
+       if disposed then return end;disposed=true
+       local ok,err=pcall(dispose)
+       if not ok and not tostring(err):find('root already destroyed',1,true)then error(err,0)end
+      end
+      table.insert(app.restoreCallbacks,results[1])
+     end
+     return unpack(results)
+    end
+   end
+  end
+  return localVide
+ end
+ if module:IsDescendantOf(clientModule('Menus'))then return loadNative('Menus/'..module.Name)end
+ if module.Parent==RS.Client and(module.Name=='UIKit'or isolatedModules[module.Name]or module.Name:match('UI$'))then return loadNative(module.Name)end
+ if module.Parent==RS.Client:FindFirstChild('Screens')then return loadNative(module.Name)end
  return require(module)
 end
 loadNative=function(name)
@@ -62,20 +128,30 @@ loadNative=function(name)
  end
  local job={owner=coroutine.running()};nativeLoads[name]=job
  job.ok,job.result=xpcall(function()
-  local module=assert(RS.Client:FindFirstChild(name),'Native module missing: '..name)
+  local module=clientModule(name)
   env.CatalogPixelSources=env.CatalogPixelSources or{}
   local source=env.CatalogPixelSources[module]
   if not source then source=assert(decompile(module));env.CatalogPixelSources[module]=source end
-  source=source:gsub(':%s*function([,%)])',': any%1')
+  source=source:gsub(':%s*function([%?%,%)])',': any%1')
+  local charmSheets
+  if name=='CharmArt'then
+   charmSheets=nativeConstant(module,function(v)return rawget(v,0)=='CharmPendants'end)
+   assert(charmSheets,'Native charm sheet layout changed')
+   local replacements
+   source,replacements=source:gsub('local (%w+) = { "CharmPendants",.- };','local %1 = CatalogPixelCharmSheets;')
+   assert(replacements==1,'Native charm sheet declaration changed')
+  end
   local chunk,err=loadstring(source,'CatalogPixel.Native.'..name);assert(chunk,err)
   local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})
+  scope.CatalogPixelCharmSheets=charmSheets
   scope.game=setmetatable({GetService=function(_,key)
    if(name=='ShopUI'or name=='GiftUI')and shopServices and shopServices[key]then return shopServices[key]end
-   if key=='UserInputService'or key=='GuiService'then return ownedService(key)end
+   if key=='UserInputService'or key=='GuiService'or key=='RunService'then return ownedService(key)end
    return game:GetService(key)
   end},{__index=function(_,key)return game[key]end})
   setfenv(chunk,scope)
   local result=chunk()
+  if type(result)=='table'and table.isfrozen(result)then result=table.clone(result)end
   assert(not app.dead and env.APLPreview==app,'Catalog closed while loading '..name)
   -- Imported shortcut callbacks must initialize their destination as well as top-level routes.
   if type(result)=='table'and type(result.Init)=='function'and name~='GiftUI'and name~='TradeUI'then
@@ -99,7 +175,7 @@ closeWindows=function()
  for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
 end
 local function contextFor(name)
- local source=findContext(RS.Client[name])or ctx
+ local source=findContext(clientModule(name))or ctx
  local c={}
  -- Read-only rendering helpers remain native; every navigation/mutation callback is replaced.
  for _,key in ipairs({'sprite','gradeBadge','blackout','crestImage','banner','medalSource','clock','rushRest'})do c[key]=source[key]or ctx[key]end
@@ -121,6 +197,7 @@ local function contextFor(name)
  c.openTeam=function()openNative('Units')end;c.openPets=function()openNative('Pet')end
  c.openBag=function()openNative('Item')end;c.openSmith=function()openNative('Gear')end
  c.openDetail=function(key)initNative('TeamUI').OpenDetail(key)end
+ c.itemDetails=function(...)return initNative('Menus').ItemDetails(...)end
  c.openGear=function()openNative('Gear')end
  c.openRoll=function()tell('Use the local catalog to add copies')end
  c.openCosmetics=function(key)openCosmetics(key)end
@@ -173,7 +250,10 @@ native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModul
 openNative=function(kind,key)
  app.navigationCount=(app.navigationCount or 0)+1
  syncData()
- if kind=='Units'then initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus');initNative('TeamUI').Open()
+ if kind=='Units'then
+  initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus')
+  if RS.Client:FindFirstChild('HeroesNav')then initNative('CrestsUI')end
+  initNative('TeamUI').Open()
  elseif kind=='Pet'then initNative('PetsUI').Open(key)
  elseif kind=='PetSkin'then initNative('PetsUI').Open(nil,nil,'skins')
  elseif kind=='Gear'then initNative('Menus').OpenGear()
@@ -183,6 +263,7 @@ local refreshPending=false
 local windowGroups={InventoryUI={'Inventory'},PetsUI={'Pets'},TeamUI={'Team','Detail','Heroes','HeroDetail'},Menus={'Gear','GearView','PickGear','PickFighter'},ShopUI={'Shop'}}
 refreshNative=function()
  if app.dead or refreshPending then return end
+ app.notifyNative()
  refreshPending=true
  task.delay(.15,function()
   refreshPending=false;if app.dead then return end
@@ -198,7 +279,7 @@ refreshNative=function()
   if app.refreshDupePage then app:refreshDupePage()end
  end)
 end
-local livePet=require(RS.Client.PetView)
+local livePet=require(clientModule('PetView'))
 local petView
 local hiddenPets={}
 local petWatch

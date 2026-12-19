@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.7
+-- Catalog Pixel local catalog. v2.3.8
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -6,6 +6,18 @@ local H=game:GetService('HttpService')
 local input=game:GetService('UserInputService')
 assert(game.GameId==10774764208,'Open the supported game before running Catalog Pixel')
 local env=getgenv()
+-- Screens can be native children of Client.Screens or legacy Client modules.
+local clientModules={}
+local function clientModule(name)
+ if clientModules[name]then return clientModules[name]end
+ local root=RS:WaitForChild('Client',15);assert(root,'Client modules are not ready')
+ local first,tail=name:match('^([^/]+)/(.*)$');first=first or name
+ local screens=root:FindFirstChild('Screens')
+ local node=screens and screens:FindFirstChild(first)or root:FindFirstChild(first)
+ if tail then for part in tail:gmatch('[^/]+')do node=node and node:FindFirstChild(part)end end
+ assert(node and node:IsA('ModuleScript'),'Native module missing: '..name)
+ clientModules[name]=node;return node
+end
 if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
 for _,old in ipairs(player.PlayerGui:GetChildren())do
  if old.Name=='APLPreview'or old.Name=='APLNativePreview'then old:Destroy()end
@@ -27,14 +39,22 @@ local function findContext(module)
  local function scan(f,depth)
   if type(f)~='function'or seen[f]or depth>5 then return end;seen[f]=true
   for _,v in pairs(debug.getupvalues(f))do
-   if type(v)=='table'and v.data and(v.hud or v.units)then return v end
+   if type(v)=='table'and rawget(v,'data')and(rawget(v,'hud')or rawget(v,'units'))then return v end
    if type(v)=='function'then local found=scan(v,depth+1);if found then return found end end
   end
  end
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
-local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.7',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local liveRoot=require(clientModule('UI'))
+local ctx=findContext(clientModule('TradeUI'))or findContext(clientModule('TeamUI'))
+if not ctx then
+ local liveHud=require(clientModule('Hud'))
+ ctx={hud=liveHud.Frame(),data=liveRoot.Data,sprite=liveRoot.Sprite,gradeBadge=liveRoot.GradeBadge,
+  blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
+end
+assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
+local app={version='2.3.8',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+app.clientModule=clientModule
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -117,6 +137,7 @@ local batching=0
 local function save(immediate)
  if app.dead or env.APLPreview~=app then return end
  if batching>0 then return end
+ if app.notifyNative then app.notifyNative()end
  if app.beforeSave and not app.dead then app.beforeSave()end
  settings.patch={};settings.removed={}
  for _,k in ipairs(tracked)do

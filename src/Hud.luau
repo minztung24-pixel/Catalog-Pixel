@@ -1,4 +1,4 @@
-local hudRefs={};for _,v in pairs(debug.getupvalues(require(RS.Client.UI).SetHUD))do if type(v)=='table'and v.wave and v.best then hudRefs=v;break end end
+local hudRefs={};for _,v in pairs(debug.getupvalues(require(clientModule('UI')).SetHUD))do if type(v)=='table'and v.wave and v.best then hudRefs=v;break end end
 function app:applyHUD(key,value)
  value=tonumber((tostring(value):gsub('[,%s]','')))
  assert(value and value==value and value>=0 and value<=9007199254740991,'Enter a valid display amount')
@@ -20,7 +20,7 @@ function app:applyHUD(key,value)
 end
 function app:resetHUD()
  self.hudPinned={};for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end;self.hudValues={}
- local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(RS.Client.UI).Xp,{level=level,xp=real.xp or 0})end
+ local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(clientModule('UI')).Xp,{level=level,xp=real.xp or 0})end
  for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
  settings.hud={};save(true);refreshNative()
 end

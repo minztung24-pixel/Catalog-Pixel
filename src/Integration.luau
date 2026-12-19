@@ -1,5 +1,5 @@
 -- One local display model is shared by game shortcuts and the catalog.
-local liveUI=require(RS.Client.UI)
+local liveUI=require(clientModule('UI'))
 local routes={
  InventoryUI={Open=function(key)return openNative('Item',key)end},
  PetsUI={Open=function(id,egg,tab)
@@ -15,8 +15,8 @@ local routes={
 }
 function app:installRoutes()
  for name,entries in pairs(routes)do
-  local live=require(RS.Client[name])
-  findContext(RS.Client[name])
+  local live=require(clientModule(name))
+  findContext(clientModule(name))
   for key,callback in pairs(entries)do
    local original=live[key]
    if type(hookfunction)=='function'and type(original)=='function'then
@@ -26,11 +26,13 @@ function app:installRoutes()
      table.insert(self.restoreCallbacks,function()hookfunction(original,previous)end)
     end
    end
-   live[key]=callback
-   table.insert(self.restoreCallbacks,function()if live[key]==callback then live[key]=original end end)
+   if not table.isfrozen(live)then
+    live[key]=callback
+    table.insert(self.restoreCallbacks,function()if live[key]==callback then live[key]=original end end)
+   end
   end
  end
- local disconnect=require(RS.Client.PlayerData).Changed(function()
+ local disconnect=require(clientModule('PlayerData')).Changed(function()
   if app.dead or app.rebasePending then return end
   app.rebasePending=true
   task.delay(.35,function()
@@ -44,16 +46,23 @@ local cosmetics
 local function buildCosmetics()
  if cosmetics then return cosmetics end
  initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus');initNative('TeamUI')
- local source=decompile(RS.Client.UI)
- local start=assert(source:find('local u916 = nil;',1,true),'Native cosmetic layout changed')
- local stop=assert(source:find('function u1.PassBought',start,true),'Native cosmetic boundary changed')
- local part=source:sub(start,stop-1)..'\nreturn u1'
+ local source=decompile(clientModule('UI'))
+ local fighterStart,_,exports=source:find('function ([%w_]+)%.FighterSkin%(')
+ assert(fighterStart,'Native cosmetic entry point changed')
+ local prefix=source:sub(1,fighterStart-1)
+ local start=assert(prefix:match('()local u%d+ = nil;%s*local u%d+ = 0;%s*$'),'Native cosmetic state changed')
+ local stop=assert(source:find('function '..exports..'.PassBought',fighterStart,true),'Native cosmetic boundary changed')
+ local part=source:sub(start,stop-1)..'\nreturn '..exports
+ local dataName=assert(part:match('Pets%.FSkinUnlocked%((u%d+)'),'Native cosmetic data changed')
+ local hudName=assert(part:match('UIKit%.window%((u%d+), "Cosmetics"'),'Native cosmetic window changed')
+ local teamName=assert(part:match('(u%d+)%.RefreshDetail%('),'Native cosmetic team changed')
  part=part:gsub(':%s*function([,%)])',': any%1')
  local module={RebuildCards=function()app:updateUnitVisuals()end}
  local scope=setmetatable({u1=module,u7=state,u3=nativeHud,Defs=Defs,Pets=Pets,UIKit=Kit,
-  C=Kit.C,new=Kit.new,label=Kit.label,button=Kit.button,Assets=require(RS.Client.Assets),
-  sprite=contextFor('TeamUI').sprite,toast=tell,Net=fakeNet,Audio=require(RS.Client.Audio),
+  C=Kit.C,new=Kit.new,label=Kit.label,button=Kit.button,Assets=require(clientModule('Assets')),
+  sprite=contextFor('TeamUI').sprite,toast=tell,Net=fakeNet,Audio=require(clientModule('Audio')),
   PlayerData={WaitForReplyData=function()end},TeamUI=app.modules.TeamUI},{__index=getfenv()})
+ scope[exports]=module;scope[dataName]=state;scope[hudName]=nativeHud;scope[teamName]=app.modules.TeamUI
  local f,e=loadstring(part,'CatalogPixel.Native.Cosmetics');assert(f,e);setfenv(f,scope)
  cosmetics=f();return cosmetics
 end
@@ -67,7 +76,7 @@ function app:setUnitSkin(key,on)
  save(true);self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
  return skin
 end
-local Field=require(RS.Client.Field)
+local Field=require(clientModule('Field'))
 local originalSkins=setmetatable({},{__mode='k'})
 local baseSetForm=Field.SetForm
 local function override(view)

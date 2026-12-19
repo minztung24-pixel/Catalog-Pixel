@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.7',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.8',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -120,12 +120,12 @@ local function catalogIcon(parent,kind,key,size,position)
   local cell=initNative('PetsUI').Cell(holder,{k=key,s=Pets.CleanRoll(key,{}),st=0},{size=size,ZIndex=3})
   local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
  elseif kind=='PetSkin'then
-  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
  else
   local d=itemDefinitions[key]
   if not d and Defs.FighterSkins[key]then d=itemDefinitions['fsk_'..key]end
   local art=d and(d.art or{img=d.img,icon=d.icon})or{}
-  if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+  if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
   elseif art.char then ctx.sprite(holder,art.char,art.evo~=false,{skin=false,Size=UDim2.fromScale(1,1)})
   elseif art.crest then
    local draw=contextFor('InventoryUI').crestImage
@@ -197,7 +197,7 @@ local function selection(parent,row)
    local f,fw=line(1,36);local forms={'Random',1,2,3,4}
    cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
    for i=1,row.def.shinyForms do
-    local b=make('ImageButton',f,{Name='Form'..i,Image=require(RS.Client.Assets).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
+    local b=make('ImageButton',f,{Name='Form'..i,Image=require(clientModule('Assets')).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
     b.Activated:Connect(function()opts.form=i;save(true);render()end)
    end
   end
@@ -229,11 +229,11 @@ local function selection(parent,row)
    local key=settings.teamGearTypes[slot]
    local card=make('Frame',slots,{Name='TeamGearSlot'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(slotWidth+8),0),Size=UDim2.fromOffset(slotWidth,80)})
    round(card)
-   local icon=make('ImageLabel',card,{Name='GearIcon',BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(key),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(36,36)})
+   local icon=make('ImageLabel',card,{Name='GearIcon',BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(key),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(36,36)})
    local name=text(card,'Slot '..slot..' · '..Equip.Defs[key].name,44,2,slotWidth-48,42,10);name.Name='GearName'
    local use=button(card,'Use selected',4,48,slotWidth-8,26,function()
     app:setTeamGearType(slot,row.key)
-    icon.Image=require(RS.Client.Assets).Id(row.key);name.Text='Slot '..slot..' · '..row.name
+    icon.Image=require(clientModule('Assets')).Id(row.key);name.Text='Slot '..slot..' · '..row.name
    end);use.Name='UseSelectedGear'
   end
   local e,ew=line(3,34)
@@ -269,7 +269,18 @@ local function selection(parent,row)
  local undo,uw=line(1,30);button(undo,'Undo last clear',0,0,uw,30,function()app:undoClearGroup();render()end)
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
-local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
+local function friendSource()
+ local legacy=ctx.hud:FindFirstChild('FriendBoostChip',true)
+ if legacy then return legacy end
+ local players=ctx.hud:FindFirstChild('PlayersButton')
+ return players and players:FindFirstChild('FriendBoost')
+end
+local function restoreFriendLabels()
+ for node,visible in pairs(app.hiddenFriendLabels or{})do if node.Parent then node.Visible=visible end end
+ app.hiddenFriendLabels={}
+ if app.friendDetail then app.friendDetail:Destroy();app.friendDetail=nil end
+end
+table.insert(app.restoreCallbacks,restoreFriendLabels)
 function app:updateBotStatus()
  local message=self.bot and('@'..self.bot.name..' · +5% · available in Gift')or'No bot joined'
  for _,key in ipairs({'TradeBotStatus','ShopBotStatus'})do
@@ -277,7 +288,9 @@ function app:updateBotStatus()
  end
 end
 local function readBoost(chip)
- if not chip or not chip.Visible then return 0 end
+ if not chip then return 0 end
+ if chip:IsA('TextLabel')then return tonumber(chip.Text:match('(%d+)%%'))or 0 end
+ if not chip.Visible then return 0 end
  for _,n in ipairs(chip:GetDescendants())do if n:IsA('TextLabel')then local p=n.Text:match('(%d+)%%');if p then return tonumber(p)end end end
  return 0
 end
@@ -293,6 +306,21 @@ function app:updateFriendBoost()
   end
   self.friendChip.Visible=true
   local percent=readBoost(original)+5;self.friendPercent=percent
+  if original and original:IsA('TextLabel')then
+   self.hiddenFriendLabels=self.hiddenFriendLabels or{}
+   if self.hiddenFriendLabels[original]==nil then self.hiddenFriendLabels[original]=original.Visible end
+   original.Visible=false
+   self.friendChip.Text='+'..percent..'% FRIEND BOOST';self.friendChip.TextColor3=Kit.C.green
+   local drop=ctx.hud:FindFirstChild('PlayersDrop');local detail=drop and drop:FindFirstChild('FriendBoost')
+   if detail then
+    if not self.friendDetail or not self.friendDetail.Parent then
+     self.friendDetail=detail:Clone();self.friendDetail.Name='CatalogPixelFriendDetail';self.friendDetail.Parent=detail.Parent
+    end
+    if self.hiddenFriendLabels[detail]==nil then self.hiddenFriendLabels[detail]=detail.Visible end
+    detail.Visible=false;self.friendDetail.Visible=true
+    self.friendDetail.Text=detail.Text:gsub('%+%d+%%','+'..percent..'%%'):gsub('(%d+) FRIEND',function(n)return(tonumber(n)+1)..' FRIEND'end)
+   end
+  end
   for _,n in ipairs(self.friendChip:GetDescendants())do
    if n:IsA('TextLabel')then
     if n.Name=='ChipValue'then n.Text='+'..percent..'%';n.TextColor3=Kit.C.green
@@ -307,6 +335,7 @@ function app:removeBot()
  self:updateBotStatus()
  if old and self.onBotChanged then self:onBotChanged(old)end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
+ restoreFriendLabels()
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
  localCall('Trade','cancel');tell('Bot removed')
 end
@@ -320,7 +349,7 @@ function app:spawnBot(name)
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
  if self.friendPercent then
-  require(RS.Client.UI).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
+  require(clientModule('UI')).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
   self.lastFriendBoostToast='FRIEND BOOST +'..self.friendPercent..'% GEMS'
  end
  if self.joinNotice then self.joinNotice:Destroy()end

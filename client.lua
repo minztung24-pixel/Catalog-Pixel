@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.7
+-- Catalog Pixel local catalog. v2.3.8
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -6,6 +6,18 @@ local H=game:GetService('HttpService')
 local input=game:GetService('UserInputService')
 assert(game.GameId==10774764208,'Open the supported game before running Catalog Pixel')
 local env=getgenv()
+-- Screens can be native children of Client.Screens or legacy Client modules.
+local clientModules={}
+local function clientModule(name)
+ if clientModules[name]then return clientModules[name]end
+ local root=RS:WaitForChild('Client',15);assert(root,'Client modules are not ready')
+ local first,tail=name:match('^([^/]+)/(.*)$');first=first or name
+ local screens=root:FindFirstChild('Screens')
+ local node=screens and screens:FindFirstChild(first)or root:FindFirstChild(first)
+ if tail then for part in tail:gmatch('[^/]+')do node=node and node:FindFirstChild(part)end end
+ assert(node and node:IsA('ModuleScript'),'Native module missing: '..name)
+ clientModules[name]=node;return node
+end
 if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
 for _,old in ipairs(player.PlayerGui:GetChildren())do
  if old.Name=='APLPreview'or old.Name=='APLNativePreview'then old:Destroy()end
@@ -27,14 +39,22 @@ local function findContext(module)
  local function scan(f,depth)
   if type(f)~='function'or seen[f]or depth>5 then return end;seen[f]=true
   for _,v in pairs(debug.getupvalues(f))do
-   if type(v)=='table'and v.data and(v.hud or v.units)then return v end
+   if type(v)=='table'and rawget(v,'data')and(rawget(v,'hud')or rawget(v,'units'))then return v end
    if type(v)=='function'then local found=scan(v,depth+1);if found then return found end end
   end
  end
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
-local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.7',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local liveRoot=require(clientModule('UI'))
+local ctx=findContext(clientModule('TradeUI'))or findContext(clientModule('TeamUI'))
+if not ctx then
+ local liveHud=require(clientModule('Hud'))
+ ctx={hud=liveHud.Frame(),data=liveRoot.Data,sprite=liveRoot.Sprite,gradeBadge=liveRoot.GradeBadge,
+  blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
+end
+assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
+local app={version='2.3.8',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+app.clientModule=clientModule
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -117,6 +137,7 @@ local batching=0
 local function save(immediate)
  if app.dead or env.APLPreview~=app then return end
  if batching>0 then return end
+ if app.notifyNative then app.notifyNative()end
  if app.beforeSave and not app.dead then app.beforeSave()end
  settings.patch={};settings.removed={}
  for _,k in ipairs(tracked)do
@@ -292,12 +313,49 @@ local nativeLoads={}
 local nativeInitializations={}
 local initializedModules={}
 local serviceProxies={}
+local dataChanged=Instance.new('BindableEvent')
+local localPlayerData={Get=data,Data=data,IsLoaded=function()return true end,WaitUntilLoaded=function()return state end,
+ Changed=function(fn)local c=dataChanged.Event:Connect(fn);table.insert(app.connections,c);return function()c:Disconnect()end end,
+ On=function()return function()end end,WaitForReplyData=function()end}
+function localPlayerData.Predict(fn,args)
+ if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save(true);return result end end
+end
+function localPlayerData.PredictDuring(_,_,invoke)return invoke()end
+local dataNoticePending=false
+app.notifyNative=function()
+ if dataNoticePending or app.dead then return end;dataNoticePending=true
+ task.defer(function()
+  dataNoticePending=false;if app.dead then return end
+  local changed={};for k in pairs(state)do changed[k]=true end
+  dataChanged:Fire(changed)
+ end)
+end
+table.insert(app.restoreCallbacks,function()dataChanged:Destroy()end)
+local localScreens={Use=function(name)
+ return setmetatable({},{__index=function(_,key)return loadNative(name)[key]end})
+end,IsPort=function(name)return clientModule(name).Parent.Name=='Screens'end}
+local isolatedModules={Hud=true,Windows=true,Components=true,Pieces=true,Request=true,HeroesNav=true,WindowTabs=true,MoreNav=true,ArenaNav=true,CharmArt=true}
+local localState,localVide
+local function nativeConstant(module,predicate)
+ local seen={}
+ local function scan(fn,depth)
+  if type(fn)~='function'or seen[fn]or depth>6 then return end;seen[fn]=true
+  for _,v in pairs(debug.getupvalues(fn))do
+   if type(v)=='table'and predicate(v)then return v end
+   if type(v)=='function'then local result=scan(v,depth+1);if result then return result end end
+  end
+ end
+ for _,fn in pairs(require(module))do local result=scan(fn,0);if result then return result end end
+end
 local function ownedService(name)
  if serviceProxies[name]then return serviceProxies[name]end
  local real=game:GetService(name)
  local proxy=setmetatable({},{__index=function(_,key)
   local value=real[key]
-  if typeof(value)=='RBXScriptSignal'then return {Connect=function(_,fn)local c=value:Connect(fn);table.insert(app.connections,c);return c end,Wait=function()return value:Wait()end}end
+  if typeof(value)=='RBXScriptSignal'then return {
+   Connect=function(_,fn)local c=value:Connect(fn);table.insert(app.connections,c);return c end,
+   Once=function(_,fn)local c=value:Once(fn);table.insert(app.connections,c);return c end,
+   Wait=function()return value:Wait()end}end
   if type(value)=='function'then return function(_,...)return value(real,...)end end
   return value
  end})
@@ -317,14 +375,43 @@ app.statsForHero=displayMeta.FighterStats
 local function sandboxRequire(module)
  if module==RS.Shared.Net then return fakeNet end
  if module==RS.Shared.Defs and shopDefs then return shopDefs end
- if module==RS.Client.Purchase then return purchaseProxy end
+ if module==clientModule('Purchase')then return purchaseProxy end
  if module==RS.Shared.Meta then return displayMeta end
- if module==RS.Client.PlayerData then
-  return {Get=data,Data=data,Changed=function()return {Disconnect=function()end}end,On=function()return {Disconnect=function()end}end,WaitForReplyData=function()end,Predict=function(fn,args)
-   if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save(true);return result end end
-  end}
+ if module==clientModule('PlayerData')then return localPlayerData end
+ if module.Name=='Screens'and module.Parent==RS.Client then return localScreens end
+ if module.Name=='State'and module.Parent==RS.Client then
+  if not localState then
+   local real=require(module);local store=real.new(localPlayerData)
+   localState=table.clone(real);for k,v in pairs(store)do localState[k]=v end
+   localState.HudScale=function()return nativeScale.Scale end
+   table.insert(app.restoreCallbacks,store.Destroy)
+  end
+  return localState
  end
- if module.Parent==RS.Client and(module.Name=='UIKit'or module.Name=='Menus'or module.Name:match('UI$'))then return loadNative(module.Name)end
+ if module.Name=='VideSetup'and module.Parent==RS.Client then
+  if not localVide then
+   localVide=table.clone(require(module))
+   for _,key in ipairs({'root','mount'})do local original=localVide[key]
+    localVide[key]=function(...)
+     local results={original(...)}
+     if type(results[1])=='function'then
+      local dispose,disposed=results[1],false
+      results[1]=function()
+       if disposed then return end;disposed=true
+       local ok,err=pcall(dispose)
+       if not ok and not tostring(err):find('root already destroyed',1,true)then error(err,0)end
+      end
+      table.insert(app.restoreCallbacks,results[1])
+     end
+     return unpack(results)
+    end
+   end
+  end
+  return localVide
+ end
+ if module:IsDescendantOf(clientModule('Menus'))then return loadNative('Menus/'..module.Name)end
+ if module.Parent==RS.Client and(module.Name=='UIKit'or isolatedModules[module.Name]or module.Name:match('UI$'))then return loadNative(module.Name)end
+ if module.Parent==RS.Client:FindFirstChild('Screens')then return loadNative(module.Name)end
  return require(module)
 end
 loadNative=function(name)
@@ -337,20 +424,30 @@ loadNative=function(name)
  end
  local job={owner=coroutine.running()};nativeLoads[name]=job
  job.ok,job.result=xpcall(function()
-  local module=assert(RS.Client:FindFirstChild(name),'Native module missing: '..name)
+  local module=clientModule(name)
   env.CatalogPixelSources=env.CatalogPixelSources or{}
   local source=env.CatalogPixelSources[module]
   if not source then source=assert(decompile(module));env.CatalogPixelSources[module]=source end
-  source=source:gsub(':%s*function([,%)])',': any%1')
+  source=source:gsub(':%s*function([%?%,%)])',': any%1')
+  local charmSheets
+  if name=='CharmArt'then
+   charmSheets=nativeConstant(module,function(v)return rawget(v,0)=='CharmPendants'end)
+   assert(charmSheets,'Native charm sheet layout changed')
+   local replacements
+   source,replacements=source:gsub('local (%w+) = { "CharmPendants",.- };','local %1 = CatalogPixelCharmSheets;')
+   assert(replacements==1,'Native charm sheet declaration changed')
+  end
   local chunk,err=loadstring(source,'CatalogPixel.Native.'..name);assert(chunk,err)
   local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})
+  scope.CatalogPixelCharmSheets=charmSheets
   scope.game=setmetatable({GetService=function(_,key)
    if(name=='ShopUI'or name=='GiftUI')and shopServices and shopServices[key]then return shopServices[key]end
-   if key=='UserInputService'or key=='GuiService'then return ownedService(key)end
+   if key=='UserInputService'or key=='GuiService'or key=='RunService'then return ownedService(key)end
    return game:GetService(key)
   end},{__index=function(_,key)return game[key]end})
   setfenv(chunk,scope)
   local result=chunk()
+  if type(result)=='table'and table.isfrozen(result)then result=table.clone(result)end
   assert(not app.dead and env.APLPreview==app,'Catalog closed while loading '..name)
   -- Imported shortcut callbacks must initialize their destination as well as top-level routes.
   if type(result)=='table'and type(result.Init)=='function'and name~='GiftUI'and name~='TradeUI'then
@@ -374,7 +471,7 @@ closeWindows=function()
  for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
 end
 local function contextFor(name)
- local source=findContext(RS.Client[name])or ctx
+ local source=findContext(clientModule(name))or ctx
  local c={}
  -- Read-only rendering helpers remain native; every navigation/mutation callback is replaced.
  for _,key in ipairs({'sprite','gradeBadge','blackout','crestImage','banner','medalSource','clock','rushRest'})do c[key]=source[key]or ctx[key]end
@@ -396,6 +493,7 @@ local function contextFor(name)
  c.openTeam=function()openNative('Units')end;c.openPets=function()openNative('Pet')end
  c.openBag=function()openNative('Item')end;c.openSmith=function()openNative('Gear')end
  c.openDetail=function(key)initNative('TeamUI').OpenDetail(key)end
+ c.itemDetails=function(...)return initNative('Menus').ItemDetails(...)end
  c.openGear=function()openNative('Gear')end
  c.openRoll=function()tell('Use the local catalog to add copies')end
  c.openCosmetics=function(key)openCosmetics(key)end
@@ -448,7 +546,10 @@ native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModul
 openNative=function(kind,key)
  app.navigationCount=(app.navigationCount or 0)+1
  syncData()
- if kind=='Units'then initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus');initNative('TeamUI').Open()
+ if kind=='Units'then
+  initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus')
+  if RS.Client:FindFirstChild('HeroesNav')then initNative('CrestsUI')end
+  initNative('TeamUI').Open()
  elseif kind=='Pet'then initNative('PetsUI').Open(key)
  elseif kind=='PetSkin'then initNative('PetsUI').Open(nil,nil,'skins')
  elseif kind=='Gear'then initNative('Menus').OpenGear()
@@ -458,6 +559,7 @@ local refreshPending=false
 local windowGroups={InventoryUI={'Inventory'},PetsUI={'Pets'},TeamUI={'Team','Detail','Heroes','HeroDetail'},Menus={'Gear','GearView','PickGear','PickFighter'},ShopUI={'Shop'}}
 refreshNative=function()
  if app.dead or refreshPending then return end
+ app.notifyNative()
  refreshPending=true
  task.delay(.15,function()
   refreshPending=false;if app.dead then return end
@@ -473,7 +575,7 @@ refreshNative=function()
   if app.refreshDupePage then app:refreshDupePage()end
  end)
 end
-local livePet=require(RS.Client.PetView)
+local livePet=require(clientModule('PetView'))
 local petView
 local hiddenPets={}
 local petWatch
@@ -677,7 +779,7 @@ app.openNative=openNative;app.refreshNative=refreshNative;app.localCall=localCal
 app.restorePets=restorePets;app.nativeHud=nativeHud;app.initNative=initNative
 
 -- One local display model is shared by game shortcuts and the catalog.
-local liveUI=require(RS.Client.UI)
+local liveUI=require(clientModule('UI'))
 local routes={
  InventoryUI={Open=function(key)return openNative('Item',key)end},
  PetsUI={Open=function(id,egg,tab)
@@ -693,8 +795,8 @@ local routes={
 }
 function app:installRoutes()
  for name,entries in pairs(routes)do
-  local live=require(RS.Client[name])
-  findContext(RS.Client[name])
+  local live=require(clientModule(name))
+  findContext(clientModule(name))
   for key,callback in pairs(entries)do
    local original=live[key]
    if type(hookfunction)=='function'and type(original)=='function'then
@@ -704,11 +806,13 @@ function app:installRoutes()
      table.insert(self.restoreCallbacks,function()hookfunction(original,previous)end)
     end
    end
-   live[key]=callback
-   table.insert(self.restoreCallbacks,function()if live[key]==callback then live[key]=original end end)
+   if not table.isfrozen(live)then
+    live[key]=callback
+    table.insert(self.restoreCallbacks,function()if live[key]==callback then live[key]=original end end)
+   end
   end
  end
- local disconnect=require(RS.Client.PlayerData).Changed(function()
+ local disconnect=require(clientModule('PlayerData')).Changed(function()
   if app.dead or app.rebasePending then return end
   app.rebasePending=true
   task.delay(.35,function()
@@ -722,16 +826,23 @@ local cosmetics
 local function buildCosmetics()
  if cosmetics then return cosmetics end
  initNative('LevelUI');initNative('BondUI');initNative('SkillUI');initNative('Menus');initNative('TeamUI')
- local source=decompile(RS.Client.UI)
- local start=assert(source:find('local u916 = nil;',1,true),'Native cosmetic layout changed')
- local stop=assert(source:find('function u1.PassBought',start,true),'Native cosmetic boundary changed')
- local part=source:sub(start,stop-1)..'\nreturn u1'
+ local source=decompile(clientModule('UI'))
+ local fighterStart,_,exports=source:find('function ([%w_]+)%.FighterSkin%(')
+ assert(fighterStart,'Native cosmetic entry point changed')
+ local prefix=source:sub(1,fighterStart-1)
+ local start=assert(prefix:match('()local u%d+ = nil;%s*local u%d+ = 0;%s*$'),'Native cosmetic state changed')
+ local stop=assert(source:find('function '..exports..'.PassBought',fighterStart,true),'Native cosmetic boundary changed')
+ local part=source:sub(start,stop-1)..'\nreturn '..exports
+ local dataName=assert(part:match('Pets%.FSkinUnlocked%((u%d+)'),'Native cosmetic data changed')
+ local hudName=assert(part:match('UIKit%.window%((u%d+), "Cosmetics"'),'Native cosmetic window changed')
+ local teamName=assert(part:match('(u%d+)%.RefreshDetail%('),'Native cosmetic team changed')
  part=part:gsub(':%s*function([,%)])',': any%1')
  local module={RebuildCards=function()app:updateUnitVisuals()end}
  local scope=setmetatable({u1=module,u7=state,u3=nativeHud,Defs=Defs,Pets=Pets,UIKit=Kit,
-  C=Kit.C,new=Kit.new,label=Kit.label,button=Kit.button,Assets=require(RS.Client.Assets),
-  sprite=contextFor('TeamUI').sprite,toast=tell,Net=fakeNet,Audio=require(RS.Client.Audio),
+  C=Kit.C,new=Kit.new,label=Kit.label,button=Kit.button,Assets=require(clientModule('Assets')),
+  sprite=contextFor('TeamUI').sprite,toast=tell,Net=fakeNet,Audio=require(clientModule('Audio')),
   PlayerData={WaitForReplyData=function()end},TeamUI=app.modules.TeamUI},{__index=getfenv()})
+ scope[exports]=module;scope[dataName]=state;scope[hudName]=nativeHud;scope[teamName]=app.modules.TeamUI
  local f,e=loadstring(part,'CatalogPixel.Native.Cosmetics');assert(f,e);setfenv(f,scope)
  cosmetics=f();return cosmetics
 end
@@ -745,7 +856,7 @@ function app:setUnitSkin(key,on)
  save(true);self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
  return skin
 end
-local Field=require(RS.Client.Field)
+local Field=require(clientModule('Field'))
 local originalSkins=setmetatable({},{__mode='k'})
 local baseSetForm=Field.SetForm
 local function override(view)
@@ -1253,14 +1364,23 @@ function app:onBotChanged(old,new)
  if new then botAdded:Fire(new.player)end
  task.defer(function()if not app.dead then app:refreshGiftBot()end end)
 end
-purchaseProxy={Prompt=function(id)return app:purchase(id)end,RealProductId=function(id)return id end}
+purchaseProxy=table.clone(require(clientModule('Purchase')))
+purchaseProxy.Prompt=function(id)return app:purchase(id)end
+purchaseProxy.RealProductId=function(id)return id end
+for key,value in pairs(purchaseProxy)do
+ if type(value)=='table'and value.Changed then
+  purchaseProxy[key]=setmetatable({Changed=connectTracked(value.Changed)},{__index=function(_,field)
+   local v=value[field];if type(v)=='function'then return function(_,...)return v(value,...)end end;return v
+  end})
+ end
+end
 function app:shopRows(filter)
  local list={}
  for _,row in ipairs(products)do if not filter or filter=='All'or row.kind==filter then table.insert(list,row)end end
  return list
 end
 function app:shopIcon(parent,row,size,position)
- local Assets=require(RS.Client.Assets)
+ local Assets=require(clientModule('Assets'))
  local art=row.def.art
  local icon
  if row.kind=='Gem'then icon=Kit.icon('pgem',parent,size,position,3)
@@ -1383,7 +1503,7 @@ function app:purchase(id)
  local info=infoOf(id)
  local amount=tonumber(info.PriceInRobux)or row.price
  local quote=self:shopQuote(amount)
- local Assets=require(RS.Client.Assets)
+ local Assets=require(clientModule('Assets'))
  local nativePassIcon=row.kind=='Pass'and Assets.Id(row.def.art or'')or''
  local icon=nativePassIcon~=''and nativePassIcon or tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or gift and Assets.Id(row.def.art or'')or''
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
@@ -1418,6 +1538,9 @@ function app:purchase(id)
    state.packs=state.packs or{}
    local key=tostring(row.id);local purchases=tonumber(state.packs[key])or 0
    local gained=row.def.gems*(purchases==0 and Defs.FirstPackBonus or 1)
+   if Defs.ChristmasShop and Defs.ChristmasShop.PackAmount then
+    gained=Defs.ChristmasShop.PackAmount(row.def.gems,purchases==0,purchaseProxy.FirstMultiplier(row.id),row.id,purchaseProxy.PackBonusPctNow())
+   end
    state.packs[key]=purchases+1
    self:applyHUD('paidGems',(state.paidGems or 0)+gained)
    self.lastPurchase.gems=gained
@@ -1926,7 +2049,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.7',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.8',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1985,12 +2108,12 @@ local function catalogIcon(parent,kind,key,size,position)
   local cell=initNative('PetsUI').Cell(holder,{k=key,s=Pets.CleanRoll(key,{}),st=0},{size=size,ZIndex=3})
   local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
  elseif kind=='PetSkin'then
-  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
  else
   local d=itemDefinitions[key]
   if not d and Defs.FighterSkins[key]then d=itemDefinitions['fsk_'..key]end
   local art=d and(d.art or{img=d.img,icon=d.icon})or{}
-  if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+  if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
   elseif art.char then ctx.sprite(holder,art.char,art.evo~=false,{skin=false,Size=UDim2.fromScale(1,1)})
   elseif art.crest then
    local draw=contextFor('InventoryUI').crestImage
@@ -2062,7 +2185,7 @@ local function selection(parent,row)
    local f,fw=line(1,36);local forms={'Random',1,2,3,4}
    cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
    for i=1,row.def.shinyForms do
-    local b=make('ImageButton',f,{Name='Form'..i,Image=require(RS.Client.Assets).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
+    local b=make('ImageButton',f,{Name='Form'..i,Image=require(clientModule('Assets')).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
     b.Activated:Connect(function()opts.form=i;save(true);render()end)
    end
   end
@@ -2094,11 +2217,11 @@ local function selection(parent,row)
    local key=settings.teamGearTypes[slot]
    local card=make('Frame',slots,{Name='TeamGearSlot'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(slotWidth+8),0),Size=UDim2.fromOffset(slotWidth,80)})
    round(card)
-   local icon=make('ImageLabel',card,{Name='GearIcon',BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(key),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(36,36)})
+   local icon=make('ImageLabel',card,{Name='GearIcon',BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(key),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(36,36)})
    local name=text(card,'Slot '..slot..' · '..Equip.Defs[key].name,44,2,slotWidth-48,42,10);name.Name='GearName'
    local use=button(card,'Use selected',4,48,slotWidth-8,26,function()
     app:setTeamGearType(slot,row.key)
-    icon.Image=require(RS.Client.Assets).Id(row.key);name.Text='Slot '..slot..' · '..row.name
+    icon.Image=require(clientModule('Assets')).Id(row.key);name.Text='Slot '..slot..' · '..row.name
    end);use.Name='UseSelectedGear'
   end
   local e,ew=line(3,34)
@@ -2134,7 +2257,18 @@ local function selection(parent,row)
  local undo,uw=line(1,30);button(undo,'Undo last clear',0,0,uw,30,function()app:undoClearGroup();render()end)
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
-local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
+local function friendSource()
+ local legacy=ctx.hud:FindFirstChild('FriendBoostChip',true)
+ if legacy then return legacy end
+ local players=ctx.hud:FindFirstChild('PlayersButton')
+ return players and players:FindFirstChild('FriendBoost')
+end
+local function restoreFriendLabels()
+ for node,visible in pairs(app.hiddenFriendLabels or{})do if node.Parent then node.Visible=visible end end
+ app.hiddenFriendLabels={}
+ if app.friendDetail then app.friendDetail:Destroy();app.friendDetail=nil end
+end
+table.insert(app.restoreCallbacks,restoreFriendLabels)
 function app:updateBotStatus()
  local message=self.bot and('@'..self.bot.name..' · +5% · available in Gift')or'No bot joined'
  for _,key in ipairs({'TradeBotStatus','ShopBotStatus'})do
@@ -2142,7 +2276,9 @@ function app:updateBotStatus()
  end
 end
 local function readBoost(chip)
- if not chip or not chip.Visible then return 0 end
+ if not chip then return 0 end
+ if chip:IsA('TextLabel')then return tonumber(chip.Text:match('(%d+)%%'))or 0 end
+ if not chip.Visible then return 0 end
  for _,n in ipairs(chip:GetDescendants())do if n:IsA('TextLabel')then local p=n.Text:match('(%d+)%%');if p then return tonumber(p)end end end
  return 0
 end
@@ -2158,6 +2294,21 @@ function app:updateFriendBoost()
   end
   self.friendChip.Visible=true
   local percent=readBoost(original)+5;self.friendPercent=percent
+  if original and original:IsA('TextLabel')then
+   self.hiddenFriendLabels=self.hiddenFriendLabels or{}
+   if self.hiddenFriendLabels[original]==nil then self.hiddenFriendLabels[original]=original.Visible end
+   original.Visible=false
+   self.friendChip.Text='+'..percent..'% FRIEND BOOST';self.friendChip.TextColor3=Kit.C.green
+   local drop=ctx.hud:FindFirstChild('PlayersDrop');local detail=drop and drop:FindFirstChild('FriendBoost')
+   if detail then
+    if not self.friendDetail or not self.friendDetail.Parent then
+     self.friendDetail=detail:Clone();self.friendDetail.Name='CatalogPixelFriendDetail';self.friendDetail.Parent=detail.Parent
+    end
+    if self.hiddenFriendLabels[detail]==nil then self.hiddenFriendLabels[detail]=detail.Visible end
+    detail.Visible=false;self.friendDetail.Visible=true
+    self.friendDetail.Text=detail.Text:gsub('%+%d+%%','+'..percent..'%%'):gsub('(%d+) FRIEND',function(n)return(tonumber(n)+1)..' FRIEND'end)
+   end
+  end
   for _,n in ipairs(self.friendChip:GetDescendants())do
    if n:IsA('TextLabel')then
     if n.Name=='ChipValue'then n.Text='+'..percent..'%';n.TextColor3=Kit.C.green
@@ -2172,6 +2323,7 @@ function app:removeBot()
  self:updateBotStatus()
  if old and self.onBotChanged then self:onBotChanged(old)end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
+ restoreFriendLabels()
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
  localCall('Trade','cancel');tell('Bot removed')
 end
@@ -2185,7 +2337,7 @@ function app:spawnBot(name)
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
  if self.friendPercent then
-  require(RS.Client.UI).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
+  require(clientModule('UI')).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
   self.lastFriendBoostToast='FRIEND BOOST +'..self.friendPercent..'% GEMS'
  end
  if self.joinNotice then self.joinNotice:Destroy()end
@@ -2336,7 +2488,7 @@ local function shopPage()
  tell('Shop · local preview')
 end
 
-local hudRefs={};for _,v in pairs(debug.getupvalues(require(RS.Client.UI).SetHUD))do if type(v)=='table'and v.wave and v.best then hudRefs=v;break end end
+local hudRefs={};for _,v in pairs(debug.getupvalues(require(clientModule('UI')).SetHUD))do if type(v)=='table'and v.wave and v.best then hudRefs=v;break end end
 function app:applyHUD(key,value)
  value=tonumber((tostring(value):gsub('[,%s]','')))
  assert(value and value==value and value>=0 and value<=9007199254740991,'Enter a valid display amount')
@@ -2358,7 +2510,7 @@ function app:applyHUD(key,value)
 end
 function app:resetHUD()
  self.hudPinned={};for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end;self.hudValues={}
- local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(RS.Client.UI).Xp,{level=level,xp=real.xp or 0})end
+ local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(clientModule('UI')).Xp,{level=level,xp=real.xp or 0})end
  for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
  settings.hud={};save(true);refreshNative()
 end

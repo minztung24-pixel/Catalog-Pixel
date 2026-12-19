@@ -124,14 +124,23 @@ function app:onBotChanged(old,new)
  if new then botAdded:Fire(new.player)end
  task.defer(function()if not app.dead then app:refreshGiftBot()end end)
 end
-purchaseProxy={Prompt=function(id)return app:purchase(id)end,RealProductId=function(id)return id end}
+purchaseProxy=table.clone(require(clientModule('Purchase')))
+purchaseProxy.Prompt=function(id)return app:purchase(id)end
+purchaseProxy.RealProductId=function(id)return id end
+for key,value in pairs(purchaseProxy)do
+ if type(value)=='table'and value.Changed then
+  purchaseProxy[key]=setmetatable({Changed=connectTracked(value.Changed)},{__index=function(_,field)
+   local v=value[field];if type(v)=='function'then return function(_,...)return v(value,...)end end;return v
+  end})
+ end
+end
 function app:shopRows(filter)
  local list={}
  for _,row in ipairs(products)do if not filter or filter=='All'or row.kind==filter then table.insert(list,row)end end
  return list
 end
 function app:shopIcon(parent,row,size,position)
- local Assets=require(RS.Client.Assets)
+ local Assets=require(clientModule('Assets'))
  local art=row.def.art
  local icon
  if row.kind=='Gem'then icon=Kit.icon('pgem',parent,size,position,3)
@@ -254,7 +263,7 @@ function app:purchase(id)
  local info=infoOf(id)
  local amount=tonumber(info.PriceInRobux)or row.price
  local quote=self:shopQuote(amount)
- local Assets=require(RS.Client.Assets)
+ local Assets=require(clientModule('Assets'))
  local nativePassIcon=row.kind=='Pass'and Assets.Id(row.def.art or'')or''
  local icon=nativePassIcon~=''and nativePassIcon or tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or gift and Assets.Id(row.def.art or'')or''
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
@@ -289,6 +298,9 @@ function app:purchase(id)
    state.packs=state.packs or{}
    local key=tostring(row.id);local purchases=tonumber(state.packs[key])or 0
    local gained=row.def.gems*(purchases==0 and Defs.FirstPackBonus or 1)
+   if Defs.ChristmasShop and Defs.ChristmasShop.PackAmount then
+    gained=Defs.ChristmasShop.PackAmount(row.def.gems,purchases==0,purchaseProxy.FirstMultiplier(row.id),row.id,purchaseProxy.PackBonusPctNow())
+   end
    state.packs[key]=purchases+1
    self:applyHUD('paidGems',(state.paidGems or 0)+gained)
    self.lastPurchase.gems=gained

@@ -1,0 +1,108 @@
+{
+  "version": "2.3.8",
+  "placeVersion": 911,
+  "validatedAt": "2026-12-19T17:44:33.644094+00:00",
+  "clientSha256": "fb9e1aeabeeac79c7d0c450c25c87b918a789c06d22ec2949c4a45869cfafdf9",
+  "clientBytes": 157326,
+  "checks": {
+    "New module paths and owned reactive roots": {
+      "ok": true,
+      "result": "true"
+    },
+    "Current Heroes navigation tabs work": {
+      "ok": true,
+      "result": "team, gear, crests, awaken"
+    },
+    "Trade auto-ready completes and deducts outgoing quantities": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet and Gear pins update native storage labels": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gear replacement keeps genuine combat stats": {
+      "ok": true,
+      "result": "true"
+    },
+    "Reload keeps spawns skins pins and settings": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gift recipient includes local bot and avatar": {
+      "ok": true,
+      "result": "true"
+    },
+    "Paid gems follow current native first and event bonuses": {
+      "ok": true,
+      "result": "1400"
+    },
+    "Bag to Gear and real Heroes callbacks remain usable": {
+      "ok": true,
+      "result": "true"
+    },
+    "Shop renders its native reactive pages": {
+      "ok": true,
+      "result": "34"
+    },
+    "Team equipment S matches the current equipped heroes": {
+      "ok": true,
+      "result": "4"
+    },
+    "Add and Spawn keep windows closed and cap Heroes": {
+      "ok": true,
+      "result": "true"
+    },
+    "Close disconnects owned listeners": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native catalogs render icons without sample grades": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet equip and skin replacement preserve copies and stats": {
+      "ok": true,
+      "result": "true"
+    },
+    "Buy artwork stable with Plus and insufficient balance": {
+      "ok": true,
+      "result": "true"
+    },
+    "Unit skin stays through native rebuild": {
+      "ok": true,
+      "result": "true"
+    },
+    "Clear one type and undo preserve other spawned gear": {
+      "ok": true,
+      "result": "true"
+    },
+    "All existing native screens render": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bot uses current Friend Boost location and restores native labels": {
+      "ok": true,
+      "result": "10"
+    },
+    "Batched spawn writes once": {
+      "ok": true,
+      "result": "1"
+    }
+  },
+  "catalogs": {
+    "PetSkin": 33,
+    "Item": 68,
+    "Gear": 168,
+    "Pet": 37,
+    "Units": 97
+  },
+  "restoredTestSettings": true,
+  "restoredBackup": true,
+  "errors": [],
+  "limitations": [
+    "All changes are local previews. No real payment, gift or trade is submitted.",
+    "The live menu session had no battle pet; replacement rendering used an isolated owned display fixture.",
+    "No real reconnect or legacy pre-update game instance was forced during verification."
+  ]
+}
