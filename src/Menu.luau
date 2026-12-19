@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.1',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.2',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -133,6 +133,7 @@ local function catalogIcon(parent,kind,key,size,position)
  return holder
 end
 app.catalogIcon=catalogIcon
+local quantityShortcuts={1,10,20,50,70,100}
 local function selection(parent,row)
  local kind=category=='Units'and'Units'or subtype
  text(parent,row.name,8,3,W-24,24,13)
@@ -145,15 +146,34 @@ local function selection(parent,row)
  local function edit(frame,label,key,x,w,maxValue)
   text(frame,label,x,0,w,16,10)
   local b=box(frame,opts[key],x,19,w,30)
+  b.Name='Amount_'..key
   local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save()end
-  b.FocusLost:Connect(commit);return commit
+  b.FocusLost:Connect(commit);return commit,b
+ end
+ local function quick(frame,key,field,x,w,values)
+  local buttons={}
+  local gap=4;local bw=(w-gap*(#values-1))/#values
+  local function highlight()
+   local n=tonumber(field.Text)
+   for value,b in pairs(buttons)do b.BackgroundColor3=n==value and blue or surface end
+  end
+  for i,value in ipairs(values)do
+   local b=button(frame,tostring(value),x+(i-1)*(bw+gap),0,bw,26,function()
+    opts[key]=value;field.Text=tostring(value);save();highlight()
+   end)
+   b.Name='Preset_'..key..'_'..value;b.TextSize=bw<36 and 10 or 12
+   buttons[value]=b
+  end
+  field:GetPropertyChangedSignal('Text'):Connect(highlight);highlight()
  end
  local function cycle(frame,label,values,get,set,x,w)
   local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save();b.Text=label..': '..tostring(get())end)
   return b
  end
  if kind=='Units'then
-  local f,w=line(2,50);local bag=edit(f,'Bag copies','bagAmount',0,w);local spawn=edit(f,'Heroes copies','spawnAmount',w+8,w)
+  local f=line(1,50);local bw=math.floor((width-8)*2/3);local hw=width-8-bw
+  local bag,bagInput=edit(f,'Bag copies','bagAmount',0,bw);local spawn,heroInput=edit(f,'Heroes copies','spawnAmount',bw+8,hw)
+  local shortcuts=line(1,26);quick(shortcuts,'bagAmount',bagInput,0,bw,quantityShortcuts);quick(shortcuts,'spawnAmount',heroInput,bw+8,hw,{1,5})
   local l,lw=line(2,50);local level=edit(l,'Level (1–80)','unitLevel',0,lw,80)
   for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
    button(l,Defs.FighterSkinOn(state,row.key)and'Skin: ON'or'Skin: OFF',lw+8,19,lw,30,function()app:setUnitSkin(row.key,not Defs.FighterSkinOn(state,row.key));render()end);break
@@ -165,8 +185,9 @@ local function selection(parent,row)
   local o,ow=line(2,34);button(o,'Open Bag',0,0,ow,34,function()openNative('Item')end);button(o,'Open Heroes',ow+8,0,ow,34,function()openNative('Units')end)
  elseif kind=='Pet'then
   if opts.quality=='X'then opts.quality='S'end
-  local f,w=line(2,50);local commit=edit(f,'Quantity','amount',0,w)
+  local f,w=line(2,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   cycle(f,'Roll',{'S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,w+8,w).Position=UDim2.fromOffset(w+8,19)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local s,sw=line(2,32);cycle(s,'Stars',{0,1,2,3,4,5},function()return opts.stars end,function(v)opts.stars=v end,0,sw)
   cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
   if row.def.shinyForms then
@@ -180,27 +201,46 @@ local function selection(parent,row)
   local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
   local t,tw=line(1,32);button(t,'Spawn random pets',0,0,tw,32,function()commit();app:batch(function()for i=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1);if i%50==0 then task.wait()end end end);refreshNative()end)
  elseif kind=='PetSkin'then
-  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local a,aw=line(2,36);button(a,'Add Skin',0,0,aw,36,function()commit();app:addPetSkin(row.key,opts.amount);refreshNative()end,blue)
   button(a,'Wear Skin',aw+8,0,aw,36,function()app:wearPetSkin(row.key);refreshNative()end,blue)
   local o,ow=line(1,34);button(o,'Open Pets / Skins',0,0,ow,34,function()openNative('PetSkin')end)
   local n,nw=line(1,34);text(n,'Wear uses the equipped pet; the native Skins tab lets you pick another pet.',0,0,nw,34,11)
  elseif kind=='Gear'then
-  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
-  local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
+  local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
-  local e,ew=line(2,34)
+  local slots,slotWidth=line(2,80);slots.Name='TeamGearSlots'
+  for slot=1,2 do
+   local key=settings.teamGearTypes[slot]
+   local card=make('Frame',slots,{Name='TeamGearSlot'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(slotWidth+8),0),Size=UDim2.fromOffset(slotWidth,80)})
+   round(card)
+   local icon=make('ImageLabel',card,{Name='GearIcon',BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(key),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(36,36)})
+   local name=text(card,'Slot '..slot..' · '..Equip.Defs[key].name,44,2,slotWidth-48,42,10);name.Name='GearName'
+   local use=button(card,'Use selected',4,48,slotWidth-8,26,function()
+    app:setTeamGearType(slot,row.key)
+    icon.Image=require(RS.Client.Assets).Id(row.key);name.Text='Slot '..slot..' · '..row.name
+   end);use.Name='UseSelectedGear'
+  end
+  local e,ew=line(3,34)
   local on=settings.teamGearPreset==true
-  local equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()app:setTeamGearPreset(not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
+  local equip;equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()
+   app:setTeamGearPreset(not settings.teamGearPreset)
+   equip.Text=settings.teamGearPreset and'Equip team: ON'or'Equip team: OFF';equip.BackgroundColor3=settings.teamGearPreset and blue or surface
+  end,on and blue or nil);equip.Name='GearPresetToggle'
   equip.Interactable=on or teamCount>0
-  button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
+  local grade=cycle(e,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,ew+8,ew);grade.Name='TeamGearGrade'
+  button(e,'Open Heroes',2*(ew+8),0,ew,34,function()openNative('Units')end)
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
-  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Item',row.key);refreshNative()end,blue);button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Item',row.key)end)
  end
  if kind=='Pet'or kind=='Gear'then

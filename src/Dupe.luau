@@ -86,7 +86,7 @@ function app:clearType(group,key)
    for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
   end
  elseif group=='Pet'or group=='Gear'then
-  if group=='Gear'and settings.teamGearPreset and(key=='eq_sb_cannon'or key=='eq_wb_carapace')then self:releaseTeamGearPreset()end
+  if group=='Gear'and settings.teamGearPreset and table.find(settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'},key)then self:releaseTeamGearPreset()end
   local field=group=='Pet'and'petBag'or'gear'
   for id,item in pairs(state[field])do
    if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
@@ -112,7 +112,7 @@ function app:clearType(group,key)
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset
+ local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset;settings.teamGearPresetGrade=snapshot.teamGearPresetGrade or'X';settings.teamGearTypes=copied(snapshot.teamGearTypes)or{'eq_sb_cannon','eq_wb_carapace'}
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end

@@ -98,22 +98,27 @@ function app:setStoragePin(kind,on,value)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
-local function changeGearPreset(hero,on)
+local function changeGearPreset(hero,on,requestedGrade)
  assert(state.owned[hero]~=nil,'Choose a hero you own')
  settings.gearPresets=settings.gearPresets or{}
  local prior=settings.gearPresets[hero]
  if on then
+  local grade=requestedGrade or'X'
+  local types=settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'}
   if prior then
    local valid=state.equip[hero]and state.equip[hero][1]==prior.ids[1]and state.equip[hero][2]==prior.ids[2]
-   for _,id in ipairs(prior.ids)do valid=valid and state.gear[id]~=nil end
+   for i,id in ipairs(prior.ids)do
+    local g=state.gear[id]
+    valid=valid and g~=nil and g.l==10 and g.t==types[i]and Equip.Grade(g).id==grade
+   end
    if valid then return false end
    state.equip[hero]=copied(prior.previous);settings.gearPresets[hero]=nil;prior=nil
   end
   local ids={}
-  for _,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do
+  for _,key in ipairs(types)do
    local found
-   for id,g in pairs(state.gear)do if id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id=='X'and not realMeta.Wearer(state,id)then found=id;break end end
-   if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,'X',10)end
+   for id,g in pairs(state.gear)do if not table.find(ids,id)and id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,id)then found=id;break end end
+   if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,grade,10)end
    table.insert(ids,found)
   end
   settings.gearPresets[hero]={previous=copied(state.equip[hero]or{'',''}),ids=ids}
@@ -154,7 +159,7 @@ function app:reconcileGearTeam()
    else state.equip[hero]=nil;settings.gearPresets[hero]=nil;changed=true end
   end
  end
- for hero in pairs(active)do changed=changeGearPreset(hero,true)or changed end
+ for hero in pairs(active)do changed=changeGearPreset(hero,true,settings.teamGearPresetGrade or'X')or changed end
  return changed
 end
 function app:setTeamGearPreset(on)
@@ -162,6 +167,21 @@ function app:setTeamGearPreset(on)
  if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
  save();refreshNative();return settings.teamGearPreset
 end
+function app:setTeamGearPresetGrade(grade)
+ assert(grade=='X'or grade=='S','Choose X or S for the team preset')
+ settings.teamGearPresetGrade=grade
+ self:reconcileGearTeam();save();refreshNative();return grade
+end
+function app:setTeamGearType(slot,key)
+ assert(slot==1 or slot==2,'Choose slot 1 or 2')
+ assert(Equip.Defs[key],'Choose a gear item from the catalog')
+ settings.teamGearTypes[slot]=key
+ self:reconcileGearTeam();save();refreshNative();return key
+end
+settings.teamGearTypes=type(settings.teamGearTypes)=='table'and settings.teamGearTypes or{}
+for i,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do if not Equip.Defs[settings.teamGearTypes[i]]then settings.teamGearTypes[i]=key end end
+for i in pairs(settings.teamGearTypes)do if i~=1 and i~=2 then settings.teamGearTypes[i]=nil end end
+settings.teamGearPresetGrade=settings.teamGearPresetGrade=='S'and'S'or'X'
 if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
 app.beforeSave=function()app:reconcileGearTeam()end
 if app:reconcileGearTeam()then save()end

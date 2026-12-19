@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.3.1
+-- Anime Pixel Legends local catalog. v2.3.2
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.1',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.2',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -258,7 +258,7 @@ local native,Kit
 local shopDefs,shopServices,purchaseProxy
 local applyTrade
 local tradeState
-local closeWindows,openNative,refreshNative,updatePetView,openCosmetics
+local closeWindows,openNative,refreshNative,updatePetView,openCosmetics,restorePets
 local localCall
 local events={}
 local fakeNet={}
@@ -410,39 +410,74 @@ local livePet=require(RS.Client.PetView)
 local petView
 local hiddenPets={}
 local petWatch
-local function hideRealPet()
- local current=livePet.Current()
- if not current or not current.root or not current.root.Parent then return end
- local root=current.root
+local petLayer,petParent
+local petUpdating,petQueued=false,false
+local petGeneration=0
+local function hidePetRoot(root)
+ if not app.petOverride or not root or not root.Parent then return end
  if not hiddenPets[root]then
   local entry={visible=root.Visible};hiddenPets[root]=entry
   entry.connection=root:GetPropertyChangedSignal('Visible'):Connect(function()if app.petOverride and root.Visible then root.Visible=false end end)
  end
  if root.Visible then root.Visible=false end
 end
+local function adoptPetParent(live)
+ local parent=live.root.Parent
+ if petParent~=parent then
+  if petWatch then petWatch:Disconnect()end
+  petParent=parent
+  -- Older versions could leave an untracked copy when their first decompile yielded.
+  -- Only remove duplicate pet sprites at the local pet's exact location; keep the real view.
+  for _,root in ipairs(parent:GetChildren())do
+   if root~=live.root and root:IsA('GuiObject')and root.Name=='Pet'and root.Position==live.root.Position and root:FindFirstChild('Body')and root:FindFirstChild('Sprite',true)then root:Destroy()end
+  end
+  petWatch=parent.ChildAdded:Connect(function(root)
+   if app.petOverride and root:IsA('GuiObject')and root.Name=='Pet'then hidePetRoot(root)end
+  end)
+  table.insert(app.connections,petWatch)
+ end
+ if not petLayer or not petLayer.Parent then
+  petLayer=make('Frame',parent,{Name='CatalogPixelPetLayer',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=134})
+  petLayer:SetAttribute('CatalogPixelCosmetic',true)
+ elseif petLayer.Parent~=parent then petLayer.Parent=parent end
+ petView.Init({units=petLayer})
+ hidePetRoot(live.root)
+end
 updatePetView=function()
  if app.dead then return end
  app.petOverride=true
- local live=livePet.Current()
- if not petView then
+ if petUpdating then petQueued=true;return end
+ petUpdating=true
+ local generation=petGeneration
+ local ok,err=xpcall(function()
+  if not petView then petView=loadNative('PetView')end
+  if app.dead or not app.petOverride or generation~=petGeneration then return end
+  local live=livePet.Current()
   if not live or not live.root or not live.root.Parent then return end
-  petView=loadNative('PetView');petView.Init({units=live.root.Parent})
- end
- local snap=Pets.Snap(state)
- if snap and Pets.SkinHidden(state,state.petId)then snap.skin=nil end
- local existing=petView.Current()
- if existing and not existing.root.Parent then petView.Clear()end
- if snap then
-  snap.id=tostring(state.petId)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide)
-  petView.Set(snap,true)
-  local shown=petView.Current()
-  if shown and live and live.root and live.root.Parent then shown.root.Parent=live.root.Parent;shown.root.Position=live.root.Position end
- else petView.Clear()end
- hideRealPet()
+  adoptPetParent(live)
+  local snap=Pets.Snap(state)
+  if snap and Pets.SkinHidden(state,state.petId)then snap.skin=nil end
+  local existing=petView.Current()
+  if existing and not existing.root.Parent then petView.Clear()end
+  if snap then
+   snap.id=tostring(state.petId)..':'..tostring(snap.key)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide)
+   petView.Set(snap,true)
+   local shown=petView.Current()
+   if shown then shown.root.Parent=petLayer;shown.root.Position=live.root.Position;shown.root:SetAttribute('CatalogPixelCosmetic',true)end
+   -- This layer belongs only to Catalog Pixel, so stale views can be disposed safely.
+   for _,root in ipairs(petLayer:GetChildren())do if root:IsA('GuiObject')and(not shown or root~=shown.root)then root:Destroy()end end
+  else petView.Clear()end
+ end,debug.traceback)
+ petUpdating=false
+ if not ok then table.insert(app.errors,'Pet display: '..tostring(err));restorePets();return end
+ if petQueued and app.petOverride and not app.dead then petQueued=false;task.defer(updatePetView)end
 end
-local function restorePets()
- app.petOverride=false
+restorePets=function()
+ app.petOverride=false;petGeneration+=1;petQueued=false
+ if petWatch then petWatch:Disconnect();petWatch=nil end
  if petView then petView.Clear()end
+ if petLayer then petLayer:Destroy();petLayer=nil end
+ petParent=nil
  for n,entry in pairs(hiddenPets)do
   entry.connection:Disconnect();if n.Parent then n.Visible=entry.visible end
  end
@@ -1322,22 +1357,27 @@ function app:setStoragePin(kind,on,value)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
-local function changeGearPreset(hero,on)
+local function changeGearPreset(hero,on,requestedGrade)
  assert(state.owned[hero]~=nil,'Choose a hero you own')
  settings.gearPresets=settings.gearPresets or{}
  local prior=settings.gearPresets[hero]
  if on then
+  local grade=requestedGrade or'X'
+  local types=settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'}
   if prior then
    local valid=state.equip[hero]and state.equip[hero][1]==prior.ids[1]and state.equip[hero][2]==prior.ids[2]
-   for _,id in ipairs(prior.ids)do valid=valid and state.gear[id]~=nil end
+   for i,id in ipairs(prior.ids)do
+    local g=state.gear[id]
+    valid=valid and g~=nil and g.l==10 and g.t==types[i]and Equip.Grade(g).id==grade
+   end
    if valid then return false end
    state.equip[hero]=copied(prior.previous);settings.gearPresets[hero]=nil;prior=nil
   end
   local ids={}
-  for _,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do
+  for _,key in ipairs(types)do
    local found
-   for id,g in pairs(state.gear)do if id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id=='X'and not realMeta.Wearer(state,id)then found=id;break end end
-   if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,'X',10)end
+   for id,g in pairs(state.gear)do if not table.find(ids,id)and id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,id)then found=id;break end end
+   if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,grade,10)end
    table.insert(ids,found)
   end
   settings.gearPresets[hero]={previous=copied(state.equip[hero]or{'',''}),ids=ids}
@@ -1378,7 +1418,7 @@ function app:reconcileGearTeam()
    else state.equip[hero]=nil;settings.gearPresets[hero]=nil;changed=true end
   end
  end
- for hero in pairs(active)do changed=changeGearPreset(hero,true)or changed end
+ for hero in pairs(active)do changed=changeGearPreset(hero,true,settings.teamGearPresetGrade or'X')or changed end
  return changed
 end
 function app:setTeamGearPreset(on)
@@ -1386,6 +1426,21 @@ function app:setTeamGearPreset(on)
  if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
  save();refreshNative();return settings.teamGearPreset
 end
+function app:setTeamGearPresetGrade(grade)
+ assert(grade=='X'or grade=='S','Choose X or S for the team preset')
+ settings.teamGearPresetGrade=grade
+ self:reconcileGearTeam();save();refreshNative();return grade
+end
+function app:setTeamGearType(slot,key)
+ assert(slot==1 or slot==2,'Choose slot 1 or 2')
+ assert(Equip.Defs[key],'Choose a gear item from the catalog')
+ settings.teamGearTypes[slot]=key
+ self:reconcileGearTeam();save();refreshNative();return key
+end
+settings.teamGearTypes=type(settings.teamGearTypes)=='table'and settings.teamGearTypes or{}
+for i,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do if not Equip.Defs[settings.teamGearTypes[i]]then settings.teamGearTypes[i]=key end end
+for i in pairs(settings.teamGearTypes)do if i~=1 and i~=2 then settings.teamGearTypes[i]=nil end end
+settings.teamGearPresetGrade=settings.teamGearPresetGrade=='S'and'S'or'X'
 if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
 app.beforeSave=function()app:reconcileGearTeam()end
 if app:reconcileGearTeam()then save()end
@@ -1478,7 +1533,7 @@ function app:clearType(group,key)
    for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
   end
  elseif group=='Pet'or group=='Gear'then
-  if group=='Gear'and settings.teamGearPreset and(key=='eq_sb_cannon'or key=='eq_wb_carapace')then self:releaseTeamGearPreset()end
+  if group=='Gear'and settings.teamGearPreset and table.find(settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'},key)then self:releaseTeamGearPreset()end
   local field=group=='Pet'and'petBag'or'gear'
   for id,item in pairs(state[field])do
    if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
@@ -1504,7 +1559,7 @@ function app:clearType(group,key)
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset
+ local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset;settings.teamGearPresetGrade=snapshot.teamGearPresetGrade or'X';settings.teamGearTypes=copied(snapshot.teamGearTypes)or{'eq_sb_cannon','eq_wb_carapace'}
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
@@ -1599,7 +1654,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.1',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.2',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1671,6 +1726,7 @@ local function catalogIcon(parent,kind,key,size,position)
  return holder
 end
 app.catalogIcon=catalogIcon
+local quantityShortcuts={1,10,20,50,70,100}
 local function selection(parent,row)
  local kind=category=='Units'and'Units'or subtype
  text(parent,row.name,8,3,W-24,24,13)
@@ -1683,15 +1739,34 @@ local function selection(parent,row)
  local function edit(frame,label,key,x,w,maxValue)
   text(frame,label,x,0,w,16,10)
   local b=box(frame,opts[key],x,19,w,30)
+  b.Name='Amount_'..key
   local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save()end
-  b.FocusLost:Connect(commit);return commit
+  b.FocusLost:Connect(commit);return commit,b
+ end
+ local function quick(frame,key,field,x,w,values)
+  local buttons={}
+  local gap=4;local bw=(w-gap*(#values-1))/#values
+  local function highlight()
+   local n=tonumber(field.Text)
+   for value,b in pairs(buttons)do b.BackgroundColor3=n==value and blue or surface end
+  end
+  for i,value in ipairs(values)do
+   local b=button(frame,tostring(value),x+(i-1)*(bw+gap),0,bw,26,function()
+    opts[key]=value;field.Text=tostring(value);save();highlight()
+   end)
+   b.Name='Preset_'..key..'_'..value;b.TextSize=bw<36 and 10 or 12
+   buttons[value]=b
+  end
+  field:GetPropertyChangedSignal('Text'):Connect(highlight);highlight()
  end
  local function cycle(frame,label,values,get,set,x,w)
   local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save();b.Text=label..': '..tostring(get())end)
   return b
  end
  if kind=='Units'then
-  local f,w=line(2,50);local bag=edit(f,'Bag copies','bagAmount',0,w);local spawn=edit(f,'Heroes copies','spawnAmount',w+8,w)
+  local f=line(1,50);local bw=math.floor((width-8)*2/3);local hw=width-8-bw
+  local bag,bagInput=edit(f,'Bag copies','bagAmount',0,bw);local spawn,heroInput=edit(f,'Heroes copies','spawnAmount',bw+8,hw)
+  local shortcuts=line(1,26);quick(shortcuts,'bagAmount',bagInput,0,bw,quantityShortcuts);quick(shortcuts,'spawnAmount',heroInput,bw+8,hw,{1,5})
   local l,lw=line(2,50);local level=edit(l,'Level (1–80)','unitLevel',0,lw,80)
   for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
    button(l,Defs.FighterSkinOn(state,row.key)and'Skin: ON'or'Skin: OFF',lw+8,19,lw,30,function()app:setUnitSkin(row.key,not Defs.FighterSkinOn(state,row.key));render()end);break
@@ -1703,8 +1778,9 @@ local function selection(parent,row)
   local o,ow=line(2,34);button(o,'Open Bag',0,0,ow,34,function()openNative('Item')end);button(o,'Open Heroes',ow+8,0,ow,34,function()openNative('Units')end)
  elseif kind=='Pet'then
   if opts.quality=='X'then opts.quality='S'end
-  local f,w=line(2,50);local commit=edit(f,'Quantity','amount',0,w)
+  local f,w=line(2,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   cycle(f,'Roll',{'S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,w+8,w).Position=UDim2.fromOffset(w+8,19)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local s,sw=line(2,32);cycle(s,'Stars',{0,1,2,3,4,5},function()return opts.stars end,function(v)opts.stars=v end,0,sw)
   cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
   if row.def.shinyForms then
@@ -1718,27 +1794,46 @@ local function selection(parent,row)
   local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
   local t,tw=line(1,32);button(t,'Spawn random pets',0,0,tw,32,function()commit();app:batch(function()for i=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1);if i%50==0 then task.wait()end end end);refreshNative()end)
  elseif kind=='PetSkin'then
-  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local a,aw=line(2,36);button(a,'Add Skin',0,0,aw,36,function()commit();app:addPetSkin(row.key,opts.amount);refreshNative()end,blue)
   button(a,'Wear Skin',aw+8,0,aw,36,function()app:wearPetSkin(row.key);refreshNative()end,blue)
   local o,ow=line(1,34);button(o,'Open Pets / Skins',0,0,ow,34,function()openNative('PetSkin')end)
   local n,nw=line(1,34);text(n,'Wear uses the equipped pet; the native Skins tab lets you pick another pet.',0,0,nw,34,11)
  elseif kind=='Gear'then
-  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
-  local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
+  local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
-  local e,ew=line(2,34)
+  local slots,slotWidth=line(2,80);slots.Name='TeamGearSlots'
+  for slot=1,2 do
+   local key=settings.teamGearTypes[slot]
+   local card=make('Frame',slots,{Name='TeamGearSlot'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(slotWidth+8),0),Size=UDim2.fromOffset(slotWidth,80)})
+   round(card)
+   local icon=make('ImageLabel',card,{Name='GearIcon',BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(key),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(36,36)})
+   local name=text(card,'Slot '..slot..' · '..Equip.Defs[key].name,44,2,slotWidth-48,42,10);name.Name='GearName'
+   local use=button(card,'Use selected',4,48,slotWidth-8,26,function()
+    app:setTeamGearType(slot,row.key)
+    icon.Image=require(RS.Client.Assets).Id(row.key);name.Text='Slot '..slot..' · '..row.name
+   end);use.Name='UseSelectedGear'
+  end
+  local e,ew=line(3,34)
   local on=settings.teamGearPreset==true
-  local equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()app:setTeamGearPreset(not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
+  local equip;equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()
+   app:setTeamGearPreset(not settings.teamGearPreset)
+   equip.Text=settings.teamGearPreset and'Equip team: ON'or'Equip team: OFF';equip.BackgroundColor3=settings.teamGearPreset and blue or surface
+  end,on and blue or nil);equip.Name='GearPresetToggle'
   equip.Interactable=on or teamCount>0
-  button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
+  local grade=cycle(e,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,ew+8,ew);grade.Name='TeamGearGrade'
+  button(e,'Open Heroes',2*(ew+8),0,ew,34,function()openNative('Units')end)
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
-  local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Item',row.key);refreshNative()end,blue);button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Item',row.key)end)
  end
  if kind=='Pet'or kind=='Gear'then

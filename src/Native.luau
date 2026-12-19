@@ -3,7 +3,7 @@ local native,Kit
 local shopDefs,shopServices,purchaseProxy
 local applyTrade
 local tradeState
-local closeWindows,openNative,refreshNative,updatePetView,openCosmetics
+local closeWindows,openNative,refreshNative,updatePetView,openCosmetics,restorePets
 local localCall
 local events={}
 local fakeNet={}
@@ -155,39 +155,74 @@ local livePet=require(RS.Client.PetView)
 local petView
 local hiddenPets={}
 local petWatch
-local function hideRealPet()
- local current=livePet.Current()
- if not current or not current.root or not current.root.Parent then return end
- local root=current.root
+local petLayer,petParent
+local petUpdating,petQueued=false,false
+local petGeneration=0
+local function hidePetRoot(root)
+ if not app.petOverride or not root or not root.Parent then return end
  if not hiddenPets[root]then
   local entry={visible=root.Visible};hiddenPets[root]=entry
   entry.connection=root:GetPropertyChangedSignal('Visible'):Connect(function()if app.petOverride and root.Visible then root.Visible=false end end)
  end
  if root.Visible then root.Visible=false end
 end
+local function adoptPetParent(live)
+ local parent=live.root.Parent
+ if petParent~=parent then
+  if petWatch then petWatch:Disconnect()end
+  petParent=parent
+  -- Older versions could leave an untracked copy when their first decompile yielded.
+  -- Only remove duplicate pet sprites at the local pet's exact location; keep the real view.
+  for _,root in ipairs(parent:GetChildren())do
+   if root~=live.root and root:IsA('GuiObject')and root.Name=='Pet'and root.Position==live.root.Position and root:FindFirstChild('Body')and root:FindFirstChild('Sprite',true)then root:Destroy()end
+  end
+  petWatch=parent.ChildAdded:Connect(function(root)
+   if app.petOverride and root:IsA('GuiObject')and root.Name=='Pet'then hidePetRoot(root)end
+  end)
+  table.insert(app.connections,petWatch)
+ end
+ if not petLayer or not petLayer.Parent then
+  petLayer=make('Frame',parent,{Name='CatalogPixelPetLayer',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=134})
+  petLayer:SetAttribute('CatalogPixelCosmetic',true)
+ elseif petLayer.Parent~=parent then petLayer.Parent=parent end
+ petView.Init({units=petLayer})
+ hidePetRoot(live.root)
+end
 updatePetView=function()
  if app.dead then return end
  app.petOverride=true
- local live=livePet.Current()
- if not petView then
+ if petUpdating then petQueued=true;return end
+ petUpdating=true
+ local generation=petGeneration
+ local ok,err=xpcall(function()
+  if not petView then petView=loadNative('PetView')end
+  if app.dead or not app.petOverride or generation~=petGeneration then return end
+  local live=livePet.Current()
   if not live or not live.root or not live.root.Parent then return end
-  petView=loadNative('PetView');petView.Init({units=live.root.Parent})
- end
- local snap=Pets.Snap(state)
- if snap and Pets.SkinHidden(state,state.petId)then snap.skin=nil end
- local existing=petView.Current()
- if existing and not existing.root.Parent then petView.Clear()end
- if snap then
-  snap.id=tostring(state.petId)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide)
-  petView.Set(snap,true)
-  local shown=petView.Current()
-  if shown and live and live.root and live.root.Parent then shown.root.Parent=live.root.Parent;shown.root.Position=live.root.Position end
- else petView.Clear()end
- hideRealPet()
+  adoptPetParent(live)
+  local snap=Pets.Snap(state)
+  if snap and Pets.SkinHidden(state,state.petId)then snap.skin=nil end
+  local existing=petView.Current()
+  if existing and not existing.root.Parent then petView.Clear()end
+  if snap then
+   snap.id=tostring(state.petId)..':'..tostring(snap.key)..':'..tostring(snap.form)..':'..tostring(snap.skin)..':'..tostring(snap.hide)
+   petView.Set(snap,true)
+   local shown=petView.Current()
+   if shown then shown.root.Parent=petLayer;shown.root.Position=live.root.Position;shown.root:SetAttribute('CatalogPixelCosmetic',true)end
+   -- This layer belongs only to Catalog Pixel, so stale views can be disposed safely.
+   for _,root in ipairs(petLayer:GetChildren())do if root:IsA('GuiObject')and(not shown or root~=shown.root)then root:Destroy()end end
+  else petView.Clear()end
+ end,debug.traceback)
+ petUpdating=false
+ if not ok then table.insert(app.errors,'Pet display: '..tostring(err));restorePets();return end
+ if petQueued and app.petOverride and not app.dead then petQueued=false;task.defer(updatePetView)end
 end
-local function restorePets()
- app.petOverride=false
+restorePets=function()
+ app.petOverride=false;petGeneration+=1;petQueued=false
+ if petWatch then petWatch:Disconnect();petWatch=nil end
  if petView then petView.Clear()end
+ if petLayer then petLayer:Destroy();petLayer=nil end
+ petParent=nil
  for n,entry in pairs(hiddenPets)do
   entry.connection:Disconnect();if n.Parent then n.Visible=entry.visible end
  end
