@@ -64,7 +64,7 @@ function app:setUnitSkin(key,on)
  for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==key then skin=id;break end end
  assert(skin,'No native skin for this unit')
  if on then state.fskinUn[skin]=true;state.fskin[key]=skin else state.fskin[key]=nil end
- save();self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
+ save(true);self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
  return skin
 end
 local Field=require(RS.Client.Field)

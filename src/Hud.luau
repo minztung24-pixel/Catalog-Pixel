@@ -2,7 +2,7 @@ local hudRefs={};for _,v in pairs(debug.getupvalues(require(RS.Client.UI).SetHUD
 function app:applyHUD(key,value)
  value=math.max(0,math.floor(tonumber(value)or 0))
  if key=='gems'or key=='paidGems'then state[key]=value end
- settings.hud[key]=value;save()
+ settings.hud[key]=value;save(true)
  local targets={};local ref=hudRefs[key];if key=='level'then ref=hudRefs.level end
  if typeof(ref)=='Instance'and ref:IsA('TextLabel')then targets[ref]=key=='wave'and'WAVE '..value or key=='best'and'BEST '..value or Kit.fmt(value)end
  if key=='unitLevel'then for _,n in ipairs(ctx.hud:GetDescendants())do if n:IsA('TextLabel')and n.Text:match('^LV%d+$')then targets[n]='LV'..value end end end
@@ -20,7 +20,7 @@ function app:resetHUD()
  self.hudPinned={};for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end;self.hudValues={}
  local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(RS.Client.UI).Xp,{level=level,xp=real.xp or 0})end
  for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
- settings.hud={};save();refreshNative()
+ settings.hud={};save(true);refreshNative()
 end
 local function hudPage()
  local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}

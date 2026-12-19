@@ -43,7 +43,7 @@ local function sandboxRequire(module)
  if module==RS.Shared.Meta then return displayMeta end
  if module==RS.Client.PlayerData then
   return {Get=data,Data=data,Changed=function()return {Disconnect=function()end}end,On=function()return {Disconnect=function()end}end,WaitForReplyData=function()end,Predict=function(fn,args)
-   if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save();return result end end
+   if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save(true);return result end end
   end}
  end
  if module.Parent==RS.Client and(module.Name=='UIKit'or module.Name=='Menus'or module.Name:match('UI$'))then return loadNative(module.Name)end
@@ -112,7 +112,7 @@ local function contextFor(name)
   if state.owned[key]==nil then state.owned[key]=0;state.lv[key]=1;state.evo[key]=def.evo==true
   else state.owned[key]=math.min(5,(state.owned[key]or 0)+1)end
   if state.owned[key]>=5 then state.dupes[key]=0 end
-  save();refreshNative();return {ok=true}
+  save(true);refreshNative();return {ok=true}
  end
  return c
 end
@@ -260,7 +260,7 @@ local function refreshTrade()
 end
 function app:openTrade(name)
  self.lastTradeDone=false
- settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save()
+ settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save(true)
  tradeState={partner=settings.partner~=''and settings.partner or'Local Bot',you=empty(),them=empty(),youReady=false,themReady=false}
  native.Show(tradeState);return tradeState
 end
@@ -309,12 +309,12 @@ localCall=function(channel,action,a,b,c)
   elseif action=='skin'then local ok,msg=Pets.SkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;updatePetView()
   elseif action=='skinoff'then Pets.SkinOff(state,a);updatePetView()
   elseif action=='skinvis'then Pets.SkinHide(state,a,b);updatePetView()
-  elseif action=='fskin'then local ok,msg,used=Pets.FSkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;save();if app.updateUnitVisuals then app:updateUnitVisuals()end;refreshNative();return {ok=true,used=used}
+  elseif action=='fskin'then local ok,msg,used=Pets.FSkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;save(true);if app.updateUnitVisuals then app:updateUnitVisuals()end;refreshNative();return {ok=true,used=used}
   elseif action=='fskinoff'then Pets.FSkinOff(state,a);if app.updateUnitVisuals then app:updateUnitVisuals()end
   elseif action=='fuse'then
    local item,other=state.petBag[a],state.petBag[b]
    if not item or not other or item.k~=other.k or(item.st or 0)>=Pets.MaxStars then return {ok=false,msg='Choose a matching spare copy'}end
-   item.st=(item.st or 0)+1;state.petBag[b]=nil;save();return {ok=true,stars=item.st}
+   item.st=(item.st or 0)+1;state.petBag[b]=nil;save(true);return {ok=true,stars=item.st}
   else return {ok=false,msg='Use Spawn in Catalog Pixel for local pet copies'}end
  elseif channel=='Gear'then
   if action=='equip'then
@@ -327,14 +327,14 @@ localCall=function(channel,action,a,b,c)
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end
  elseif channel=='Level'and action=='dupe'then
   if(state.dupes[a]or 0)<1 or(state.owned[a]or 0)>=5 then return {ok=false,msg='No usable spare copies'}end
-  state.dupes[a]-=1;state.owned[a]=math.min(5,state.owned[a]+1);state.dupes[a]=math.min(state.dupes[a],math.max(0,5-state.owned[a]));save();refreshNative();return {ok=true,stars=state.owned[a]}
+  state.dupes[a]-=1;state.owned[a]=math.min(5,state.owned[a]+1);state.dupes[a]=math.min(state.dupes[a],math.max(0,5-state.owned[a]));save(true);refreshNative();return {ok=true,stars=state.owned[a]}
  elseif channel=='Evolve'then state.evo[action]=true
  elseif channel=='SetTeam'then state.team=copied(action)
  elseif channel=='TeamSlot'then state.teamSlot=action
  elseif channel=='TeamSave'then state.teams=state.teams or{};state.teams[action]=copied(a)
  elseif channel=='TeamView'then return {ok=true}
  else return {ok=false,msg='This action is outside the local catalog'}end
- save();task.defer(refreshNative);return {ok=true}
+ save(true);task.defer(refreshNative);return {ok=true}
 end
 function app:inviteBot()
  assert(self.bot,'Spawn the local bot first')

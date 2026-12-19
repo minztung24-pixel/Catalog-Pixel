@@ -60,7 +60,7 @@ for i,name in ipairs(tabNames)do
  tabs[i]=button(panel,name,0,60,80,30,function()rememberScroll();category=name;selected='';rarity=0;query='';render()end)
 end
 function app:close()
- if self.dead then return end;self.dead=true;save();flushSave()
+ if self.dead then return end;self:checkpoint();self.dead=true
  pcall(native.Event,'closed',{msg='Local trade closed'})
  for _,c in ipairs(self.connections)do c:Disconnect()end
  for i=#self.restoreCallbacks,1,-1 do pcall(self.restoreCallbacks[i])end

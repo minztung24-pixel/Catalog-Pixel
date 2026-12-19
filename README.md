@@ -3,9 +3,12 @@
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.3.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.4.lua"))()
 ```
 
+- Bot avatars resolve the entered username through the native thumbnail API and stay attached to the Gift row when player joins, leaves or list rebuilds replace it. Trade shows the shared @username/+5% status next to Join/Remove.
+- Game Pass checkout always uses its native pass art from the first frame, including Gift and Plus; late product metadata can update price/text but cannot replace that icon with a placeholder. Other product icon sources are unchanged.
+- Hero Gear icons has an independent ON/OFF control in Gear. It shows the current two local equipment slots above the four live battle cards, follows native card rebuilds and team/item changes, and restores original gear rows when OFF. Clicking an icon opens that hero detail; it does not send a gear-ability request or alter combat statistics.
 - Shop > Bot / Storage shares one Join/Remove bot with Trade. The bot appears in the native Gift recipient list with @username and avatar; Removing refreshes the list, cancels a pending gift, and removes only its extra 5% display bonus.
 - Bigger Bag and More Pet Storage have Use controls. They enable the native local capacities of 350 Gear slots and 200 Pet slots, persist across reloads and never stack. Reset keeps genuinely owned passes. Buying either for yourself also applies it; gifting does not grant it to the sender.
 - Applied Blue/Paid gems share the HUD and Shop data. Buying Paid Gems adds the native first-purchase bonus once per pack, then the normal amount, and saves both the balance and purchase record. Cancellation grants nothing. These remain local display balances.
@@ -28,7 +31,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Cata
 
 All inventory, cosmetic, friend-bonus, purchase and trade changes are local previews. They do not grant server ownership, send a real gift/trade, change Robux or alter real combat statistics.
 
-Existing `CatalogPixel-v2-<UserId>.json` settings are retained. X restores routed methods and original visuals. The loader uses a versioned cache and an immutable client revision. Native game source is inspected at runtime and is not redistributed.
+Existing `CatalogPixel-v2-<UserId>.json` settings are retained. Add/Spawn and setting changes checkpoint immediately; a batch checkpoints once. A complete `.json.backup` copy is written before the main file, and is used if the main JSON is incomplete. Closing, teleporting or leaving also checkpoints; callbacks from a closed catalog cannot overwrite the current session. Local persistence requires the runtime file APIs and the same saved workspace/account after rejoining. X restores routed methods and original visuals. The loader uses a versioned cache and an immutable client revision. Native game source is inspected at runtime and is not redistributed.
 
 [Runtime validation](validation.json). The run covers trade quantities, cap behavior, clear/undo, pet/stat isolation, skin rebuilds, all Gift selectors, local checkout, batched writes and listener cleanup. P/drag validation through desktop automation remains limited.
 
@@ -43,3 +46,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. X restores route
 [2.3.2 validation](validation-2.3.2.json) covers quantity shortcuts reaching the existing Add/Spawn actions, manual entry and persistence, both layouts, team X/S grade changes, manual team slots, rapid skin swaps with one visible pet, skin/pet conservation, cold initialization and closing during an in-flight render. Runtime test settings and the temporary slow-load source cache are restored afterward.
 
 [2.3.3 validation](validation-2.3.3.json) covers capacity upgrades and pins, native Gift bot rows and checkout cancellation, synchronized gem balances and first-purchase bonus, reload persistence and the existing regression suites.
+
+[2.3.4 validation](validation-2.3.4.json) covers loaded bot thumbnails and Gift row replacement, Trade status/removal, native pass art against late metadata, four battle-card Gear overlays and rebuilds, stat isolation, immediate persistence, a fresh module-cache reload, corrupt-primary recovery, stale callback protection, batched writes and regression checks. A real game reconnect was not forced during verification.

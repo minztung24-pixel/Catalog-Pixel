@@ -58,12 +58,57 @@ local shopPlayers=setmetatable({
  end
 },{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})
 shopServices={MarketplaceService=fakeMarket,Players=shopPlayers}
+local botAvatarNodes=setmetatable({},{__mode='k'})
+local avatarCache=env.CatalogPixelAvatars or{};env.CatalogPixelAvatars=avatarCache
+local function botAvatarImage(bot)
+ return bot.avatarImage or(bot.avatarId and'rbxthumb://type=AvatarHeadShot&id='..bot.avatarId..'&w=150&h=150')or'rbxasset://textures/ui/GuiImagePlaceholder.png'
+end
+local function paintBotAvatar(node)
+ local bot=app.bot
+ if not bot or not node.Parent then return end
+ local image=botAvatarImage(bot)
+ if node.Image~=image then node.Image=image end
+end
+local function watchBotAvatar(node)
+ if not(node:IsA('ImageLabel')and node.Name=='Avatar'and node.Parent and node.Parent.Name=='GiftRow_-100')then return end
+ for previous,c in pairs(botAvatarNodes)do if not previous.Parent then c:Disconnect();botAvatarNodes[previous]=nil end end
+ if not botAvatarNodes[node]then
+  botAvatarNodes[node]=node:GetPropertyChangedSignal('Image'):Connect(function()paintBotAvatar(node)end)
+ end
+ paintBotAvatar(node)
+end
+table.insert(app.connections,nativeHud.DescendantAdded:Connect(watchBotAvatar))
+table.insert(app.restoreCallbacks,function()for _,c in pairs(botAvatarNodes)do c:Disconnect()end end)
 function app:refreshGiftBot()
  local bot=self.bot
  local window=nativeHud:FindFirstChild('GiftWindow')
  local row=bot and window and window:FindFirstChild('GiftRow_'..bot.id,true)
  local avatar=row and row:FindFirstChild('Avatar')
- if avatar then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..tostring(bot.avatarId or 1)..'&w=48&h=48'end
+ if avatar then watchBotAvatar(avatar)end
+end
+function app:resolveBotAvatar(bot)
+ local cached=avatarCache[bot.name:lower()]
+ if cached then bot.avatarId=cached.id;bot.avatarImage=cached.image;self:refreshGiftBot()end
+ task.spawn(function()
+  local ok,id=true,bot.avatarId
+  if not id then ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)end
+  if not ok or app.dead or app.bot~=bot then return end
+  bot.avatarId=id;app:refreshGiftBot()
+  for attempt=1,3 do
+   local ready,image
+   ok,image,ready=pcall(P.GetUserThumbnailAsync,P,id,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
+   if app.dead or app.bot~=bot then return end
+   if ok and ready and type(image)=='string'and image~=''then bot.avatarImage=image;break end
+   if attempt<3 then task.wait(.5)end
+  end
+  avatarCache[bot.name:lower()]={id=id,image=bot.avatarImage}
+  app:refreshGiftBot()
+  local notice=app.joinNotice
+  if notice and notice.Parent then
+   local avatar=notice:FindFirstChild('Face_1',true)or notice:FindFirstChild('Avatar',true)
+   if avatar then avatar.Image=botAvatarImage(bot)end
+  end
+ end)
 end
 function app:giftRecipients()return shopPlayers:GetPlayers()end
 function app:onBotChanged(old,new)
@@ -100,7 +145,7 @@ end
 function app:applyShopBalance(value)
  local n=tonumber((tostring(value):gsub('[,%s]','')))
  assert(n and n==n and n>=0 and n<=9007199254740991,'Enter a valid Robux display amount')
- settings.shopBalance=math.floor(n);save()
+ settings.shopBalance=math.floor(n);save(true)
  if self.checkout and self.checkout.gui.Parent and self.checkout.gui:GetAttribute('Phase')=='Confirm'then
   local dialog=self.checkout.gui.Shade.Dialog
   if dialog:FindFirstChild('Balance')then
@@ -120,7 +165,7 @@ function app:resetShopBalance()
  return self:applyShopBalance(0)
 end
 function app:setShopPlus(on)
- settings.shopPlus=on==true;save();return settings.shopPlus
+ settings.shopPlus=on==true;save(true);return settings.shopPlus
 end
 function app:shopQuote(price)
  local full=math.max(0,math.floor(tonumber(price)or 0))
@@ -167,7 +212,7 @@ function app:shopCall(action,key,target)
    local voucher=Pets.VoucherOf(gift)
    local field=voucher and voucher.field
    if not field or(state[field]or 0)<1 then self.pendingGift=nil;return {ok=false,msg='No gift voucher available'}end
-   state[field]-=1;save();self.pendingGift=nil;self.giftPhase='Sent';closeWindows();loadNative('GiftUI').Sent({key=key,name=recipient.DisplayName});refreshNative()
+   state[field]-=1;save(true);self.pendingGift=nil;self.giftPhase='Sent';closeWindows();loadNative('GiftUI').Sent({key=key,name=recipient.DisplayName});refreshNative()
    return {ok=true,name=recipient.DisplayName}
   end
   self.giftPhase='Confirm'
@@ -200,7 +245,8 @@ function app:purchase(id)
  local amount=tonumber(info.PriceInRobux)or row.price
  local quote=self:shopQuote(amount)
  local Assets=require(RS.Client.Assets)
- local icon=tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
+ local nativePassIcon=row.kind=='Pass'and Assets.Id(row.def.art or'')or''
+ local icon=nativePassIcon~=''and nativePassIcon or tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
  local data={productName=info.Name or row.name,resultText='You have successfully bought '..(info.Name or row.name)..'.',balance=self:shopBalance(),price=quote.price,cost=quote.cost,icon=icon,plusOffer=not quote.plus,discountLabel=quote.plus and'Saving with Plus'or nil}
  data.title='Buy item'
@@ -220,7 +266,7 @@ function app:purchase(id)
   settings.shopLog=settings.shopLog or{}
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
-  self.lastPurchase={id=id,key=row.key,gift=gift};save()
+  self.lastPurchase={id=id,key=row.key,gift=gift};save(true)
   if not gift and row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')then
    self:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true)
   end
@@ -239,7 +285,7 @@ function app:purchase(id)
    if gift then
     closeWindows()
     if gift.voucher then
-     local voucher=Pets.VoucherOf(shopDefs.GiftByKey[gift.key]);if voucher then state[voucher.field]=(state[voucher.field]or 0)+1;save();refreshNative()end
+     local voucher=Pets.VoucherOf(shopDefs.GiftByKey[gift.key]);if voucher then state[voucher.field]=(state[voucher.field]or 0)+1;save(true);refreshNative()end
      loadNative('GiftUI').Token({key=gift.key,voucher=true})
     else loadNative('GiftUI').Sent({key=gift.key,name=gift.name})end
     self.giftPhase='Sent'
@@ -266,7 +312,7 @@ function app:purchase(id)
      dialog:FindFirstChild('DiscountSubtotalAmount',true).Text=tostring(data.price);dialog:FindFirstChild('DiscountSavingsAmount',true).Text=tostring(data.price-data.cost);dialog:FindFirstChild('DiscountTotalAmount',true).Text=tostring(data.cost)
     end
     dialog.Title.Text='Buy item'
-    if tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
+    if nativePassIcon==''and tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
    end
   end
  end)end

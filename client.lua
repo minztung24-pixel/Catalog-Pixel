@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.3
+-- Catalog Pixel local catalog. v2.3.4
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.3',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.4',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -45,6 +45,7 @@ env.APLPreview=app
 local baseline=copied(ctx.data())
 local state=copied(baseline)
 local settingsPath='CatalogPixel-v2-'..player.UserId..'.json'
+local backupPath=settingsPath..'.backup'
 local settings={schema=2,patch={},removed={},hud={},partner='',botLevel=50}
 local function readSettings(path)
  if type(readfile)~='function'then return end
@@ -52,6 +53,10 @@ local function readSettings(path)
  if ok and type(v)=='table'then return v end
 end
 local saved=readSettings(settingsPath)
+if not(saved and saved.schema==2 and type(saved.patch)=='table')then
+ local backup=readSettings(backupPath)
+ if backup and backup.schema==2 and type(backup.patch)=='table'then saved=backup;app.recoveredSettings=true end
+end
 if saved and saved.schema==2 then settings=saved
 else
  local legacy=readSettings('APLPreview-v1-'..player.UserId..'.json')
@@ -90,17 +95,27 @@ local function same(a,b)
 end
 local pendingWrite=false
 local lastWritten
+local lastSnapshot
 app.metrics={writes=0,nativeRefreshes=0,rebases=0,visualRebuilds=0}
 local function flushSave()
+ if env.APLPreview~=app then pendingWrite=false;return false end
  pendingWrite=false
- if type(writefile)~='function'then return end
+ if type(writefile)~='function'then app.persistenceError='File saving is unavailable in this runtime';return false end
+ if lastSnapshot and same(settings,lastSnapshot)then return true end
  local encoded=H:JSONEncode(settings)
- if encoded==lastWritten then return end
+ if encoded==lastWritten then return true end
+ -- A complete second copy is written before replacing the primary settings file.
+ local backupOK,backupError=pcall(writefile,backupPath,encoded)
  local ok,err=pcall(writefile,settingsPath,encoded)
- if ok then lastWritten=encoded;app.metrics.writes+=1 else table.insert(app.errors,tostring(err))end
+ if ok or backupOK then app.metrics.writes+=1 end
+ if ok and backupOK then lastWritten=encoded;lastSnapshot=copied(settings)end
+ app.persistenceError=not ok and tostring(err)or not backupOK and tostring(backupError)or nil
+ if app.persistenceError then table.insert(app.errors,app.persistenceError)end
+ return ok and backupOK
 end
 local batching=0
-local function save()
+local function save(immediate)
+ if app.dead or env.APLPreview~=app then return end
  if batching>0 then return end
  if app.beforeSave and not app.dead then app.beforeSave()end
  settings.patch={};settings.removed={}
@@ -114,8 +129,13 @@ local function save()
    if #removed>0 then settings.removed[k]=removed end
   elseif v~=b then if v==nil then settings.removed[k]=true else settings.patch[k]=v end end
  end
- if not pendingWrite then pendingWrite=true;task.delay(.4,function()if pendingWrite then flushSave()end end)end
+ if immediate then flushSave()
+ elseif not pendingWrite then pendingWrite=true;task.delay(.4,function()if pendingWrite and not app.dead then flushSave()end end)end
 end
+function app:checkpoint()if self.dead then return false end;save(true);return not self.persistenceError end
+table.insert(app.connections,input.WindowFocusReleased:Connect(function()if pendingWrite then app:checkpoint()end end))
+table.insert(app.connections,player.OnTeleport:Connect(function()app:checkpoint()end))
+table.insert(app.connections,P.PlayerRemoving:Connect(function(leaving)if leaving==player then app:checkpoint()end end))
 local function data()return state end
 local function syncData()
  -- Rebase local display changes over new server snapshots without dropping spawned copies.
@@ -187,14 +207,14 @@ for k,v in pairs({bagAmount=1,spawnAmount=1,amount=1,quality='S',stars=5,shiny=f
 settings.controls=opts
 function app:addUnitCopies(key,n)
  local def=assert(Pets.UnitStacks[key],'This fighter has no inventory item in the game; use Spawn')
- state[def.field]=(state[def.field]or 0)+amount(n);save();tell('Added copies to Inventory');return state[def.field]
+ state[def.field]=(state[def.field]or 0)+amount(n);save(true);tell('Added copies to Inventory');return state[def.field]
 end
 function app:spawnUnit(key,n,level)
  assert(Defs.Chars[key]);n=amount(n)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save();tell('Spawned in Heroes · max +5');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes · max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}
@@ -209,7 +229,7 @@ function app:add(kind,key,n)
   end
  elseif kind=='PetSkin'then local def=assert(Pets.Stack['psk_'..key]);state[def.field]=(state[def.field]or 0)+n
  else local def=assert(Pets.Stack[key]);state[def.field]=(state[def.field]or 0)+n end
- save();tell('Added '..n..' '..key);return ids
+ save(true);tell('Added '..n..' '..key);return ids
 end
 app.data=data;app.settings=settings;app.options=opts;app.rollGear=rollGear;app.rollPet=rollPet;app.syncData=syncData;app.save=save
 
@@ -217,7 +237,7 @@ function app:batch(fn)
  batching+=1
  local result={xpcall(fn,debug.traceback)}
  batching-=1
- if batching==0 then save()end
+ if batching==0 then save(true)end
  assert(result[1],result[2]);return unpack(result,2)
 end
 app.flushSave=flushSave
@@ -298,7 +318,7 @@ local function sandboxRequire(module)
  if module==RS.Shared.Meta then return displayMeta end
  if module==RS.Client.PlayerData then
   return {Get=data,Data=data,Changed=function()return {Disconnect=function()end}end,On=function()return {Disconnect=function()end}end,WaitForReplyData=function()end,Predict=function(fn,args)
-   if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save();return result end end
+   if type(fn)=='function'then local ok,result=pcall(fn,state,args);if ok then save(true);return result end end
   end}
  end
  if module.Parent==RS.Client and(module.Name=='UIKit'or module.Name=='Menus'or module.Name:match('UI$'))then return loadNative(module.Name)end
@@ -367,7 +387,7 @@ local function contextFor(name)
   if state.owned[key]==nil then state.owned[key]=0;state.lv[key]=1;state.evo[key]=def.evo==true
   else state.owned[key]=math.min(5,(state.owned[key]or 0)+1)end
   if state.owned[key]>=5 then state.dupes[key]=0 end
-  save();refreshNative();return {ok=true}
+  save(true);refreshNative();return {ok=true}
  end
  return c
 end
@@ -515,7 +535,7 @@ local function refreshTrade()
 end
 function app:openTrade(name)
  self.lastTradeDone=false
- settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save()
+ settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save(true)
  tradeState={partner=settings.partner~=''and settings.partner or'Local Bot',you=empty(),them=empty(),youReady=false,themReady=false}
  native.Show(tradeState);return tradeState
 end
@@ -564,12 +584,12 @@ localCall=function(channel,action,a,b,c)
   elseif action=='skin'then local ok,msg=Pets.SkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;updatePetView()
   elseif action=='skinoff'then Pets.SkinOff(state,a);updatePetView()
   elseif action=='skinvis'then Pets.SkinHide(state,a,b);updatePetView()
-  elseif action=='fskin'then local ok,msg,used=Pets.FSkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;save();if app.updateUnitVisuals then app:updateUnitVisuals()end;refreshNative();return {ok=true,used=used}
+  elseif action=='fskin'then local ok,msg,used=Pets.FSkinWear(state,a,b);if not ok then return {ok=false,msg=msg}end;save(true);if app.updateUnitVisuals then app:updateUnitVisuals()end;refreshNative();return {ok=true,used=used}
   elseif action=='fskinoff'then Pets.FSkinOff(state,a);if app.updateUnitVisuals then app:updateUnitVisuals()end
   elseif action=='fuse'then
    local item,other=state.petBag[a],state.petBag[b]
    if not item or not other or item.k~=other.k or(item.st or 0)>=Pets.MaxStars then return {ok=false,msg='Choose a matching spare copy'}end
-   item.st=(item.st or 0)+1;state.petBag[b]=nil;save();return {ok=true,stars=item.st}
+   item.st=(item.st or 0)+1;state.petBag[b]=nil;save(true);return {ok=true,stars=item.st}
   else return {ok=false,msg='Use Spawn in Catalog Pixel for local pet copies'}end
  elseif channel=='Gear'then
   if action=='equip'then
@@ -582,14 +602,14 @@ localCall=function(channel,action,a,b,c)
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end
  elseif channel=='Level'and action=='dupe'then
   if(state.dupes[a]or 0)<1 or(state.owned[a]or 0)>=5 then return {ok=false,msg='No usable spare copies'}end
-  state.dupes[a]-=1;state.owned[a]=math.min(5,state.owned[a]+1);state.dupes[a]=math.min(state.dupes[a],math.max(0,5-state.owned[a]));save();refreshNative();return {ok=true,stars=state.owned[a]}
+  state.dupes[a]-=1;state.owned[a]=math.min(5,state.owned[a]+1);state.dupes[a]=math.min(state.dupes[a],math.max(0,5-state.owned[a]));save(true);refreshNative();return {ok=true,stars=state.owned[a]}
  elseif channel=='Evolve'then state.evo[action]=true
  elseif channel=='SetTeam'then state.team=copied(action)
  elseif channel=='TeamSlot'then state.teamSlot=action
  elseif channel=='TeamSave'then state.teams=state.teams or{};state.teams[action]=copied(a)
  elseif channel=='TeamView'then return {ok=true}
  else return {ok=false,msg='This action is outside the local catalog'}end
- save();task.defer(refreshNative);return {ok=true}
+ save(true);task.defer(refreshNative);return {ok=true}
 end
 function app:inviteBot()
  assert(self.bot,'Spawn the local bot first')
@@ -671,7 +691,7 @@ function app:setUnitSkin(key,on)
  for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==key then skin=id;break end end
  assert(skin,'No native skin for this unit')
  if on then state.fskinUn[skin]=true;state.fskin[key]=skin else state.fskin[key]=nil end
- save();self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
+ save(true);self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
  return skin
 end
 local Field=require(RS.Client.Field)
@@ -1093,12 +1113,57 @@ local shopPlayers=setmetatable({
  end
 },{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})
 shopServices={MarketplaceService=fakeMarket,Players=shopPlayers}
+local botAvatarNodes=setmetatable({},{__mode='k'})
+local avatarCache=env.CatalogPixelAvatars or{};env.CatalogPixelAvatars=avatarCache
+local function botAvatarImage(bot)
+ return bot.avatarImage or(bot.avatarId and'rbxthumb://type=AvatarHeadShot&id='..bot.avatarId..'&w=150&h=150')or'rbxasset://textures/ui/GuiImagePlaceholder.png'
+end
+local function paintBotAvatar(node)
+ local bot=app.bot
+ if not bot or not node.Parent then return end
+ local image=botAvatarImage(bot)
+ if node.Image~=image then node.Image=image end
+end
+local function watchBotAvatar(node)
+ if not(node:IsA('ImageLabel')and node.Name=='Avatar'and node.Parent and node.Parent.Name=='GiftRow_-100')then return end
+ for previous,c in pairs(botAvatarNodes)do if not previous.Parent then c:Disconnect();botAvatarNodes[previous]=nil end end
+ if not botAvatarNodes[node]then
+  botAvatarNodes[node]=node:GetPropertyChangedSignal('Image'):Connect(function()paintBotAvatar(node)end)
+ end
+ paintBotAvatar(node)
+end
+table.insert(app.connections,nativeHud.DescendantAdded:Connect(watchBotAvatar))
+table.insert(app.restoreCallbacks,function()for _,c in pairs(botAvatarNodes)do c:Disconnect()end end)
 function app:refreshGiftBot()
  local bot=self.bot
  local window=nativeHud:FindFirstChild('GiftWindow')
  local row=bot and window and window:FindFirstChild('GiftRow_'..bot.id,true)
  local avatar=row and row:FindFirstChild('Avatar')
- if avatar then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..tostring(bot.avatarId or 1)..'&w=48&h=48'end
+ if avatar then watchBotAvatar(avatar)end
+end
+function app:resolveBotAvatar(bot)
+ local cached=avatarCache[bot.name:lower()]
+ if cached then bot.avatarId=cached.id;bot.avatarImage=cached.image;self:refreshGiftBot()end
+ task.spawn(function()
+  local ok,id=true,bot.avatarId
+  if not id then ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)end
+  if not ok or app.dead or app.bot~=bot then return end
+  bot.avatarId=id;app:refreshGiftBot()
+  for attempt=1,3 do
+   local ready,image
+   ok,image,ready=pcall(P.GetUserThumbnailAsync,P,id,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
+   if app.dead or app.bot~=bot then return end
+   if ok and ready and type(image)=='string'and image~=''then bot.avatarImage=image;break end
+   if attempt<3 then task.wait(.5)end
+  end
+  avatarCache[bot.name:lower()]={id=id,image=bot.avatarImage}
+  app:refreshGiftBot()
+  local notice=app.joinNotice
+  if notice and notice.Parent then
+   local avatar=notice:FindFirstChild('Face_1',true)or notice:FindFirstChild('Avatar',true)
+   if avatar then avatar.Image=botAvatarImage(bot)end
+  end
+ end)
 end
 function app:giftRecipients()return shopPlayers:GetPlayers()end
 function app:onBotChanged(old,new)
@@ -1135,7 +1200,7 @@ end
 function app:applyShopBalance(value)
  local n=tonumber((tostring(value):gsub('[,%s]','')))
  assert(n and n==n and n>=0 and n<=9007199254740991,'Enter a valid Robux display amount')
- settings.shopBalance=math.floor(n);save()
+ settings.shopBalance=math.floor(n);save(true)
  if self.checkout and self.checkout.gui.Parent and self.checkout.gui:GetAttribute('Phase')=='Confirm'then
   local dialog=self.checkout.gui.Shade.Dialog
   if dialog:FindFirstChild('Balance')then
@@ -1155,7 +1220,7 @@ function app:resetShopBalance()
  return self:applyShopBalance(0)
 end
 function app:setShopPlus(on)
- settings.shopPlus=on==true;save();return settings.shopPlus
+ settings.shopPlus=on==true;save(true);return settings.shopPlus
 end
 function app:shopQuote(price)
  local full=math.max(0,math.floor(tonumber(price)or 0))
@@ -1202,7 +1267,7 @@ function app:shopCall(action,key,target)
    local voucher=Pets.VoucherOf(gift)
    local field=voucher and voucher.field
    if not field or(state[field]or 0)<1 then self.pendingGift=nil;return {ok=false,msg='No gift voucher available'}end
-   state[field]-=1;save();self.pendingGift=nil;self.giftPhase='Sent';closeWindows();loadNative('GiftUI').Sent({key=key,name=recipient.DisplayName});refreshNative()
+   state[field]-=1;save(true);self.pendingGift=nil;self.giftPhase='Sent';closeWindows();loadNative('GiftUI').Sent({key=key,name=recipient.DisplayName});refreshNative()
    return {ok=true,name=recipient.DisplayName}
   end
   self.giftPhase='Confirm'
@@ -1235,7 +1300,8 @@ function app:purchase(id)
  local amount=tonumber(info.PriceInRobux)or row.price
  local quote=self:shopQuote(amount)
  local Assets=require(RS.Client.Assets)
- local icon=tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
+ local nativePassIcon=row.kind=='Pass'and Assets.Id(row.def.art or'')or''
+ local icon=nativePassIcon~=''and nativePassIcon or tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
  local data={productName=info.Name or row.name,resultText='You have successfully bought '..(info.Name or row.name)..'.',balance=self:shopBalance(),price=quote.price,cost=quote.cost,icon=icon,plusOffer=not quote.plus,discountLabel=quote.plus and'Saving with Plus'or nil}
  data.title='Buy item'
@@ -1255,7 +1321,7 @@ function app:purchase(id)
   settings.shopLog=settings.shopLog or{}
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
-  self.lastPurchase={id=id,key=row.key,gift=gift};save()
+  self.lastPurchase={id=id,key=row.key,gift=gift};save(true)
   if not gift and row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')then
    self:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true)
   end
@@ -1274,7 +1340,7 @@ function app:purchase(id)
    if gift then
     closeWindows()
     if gift.voucher then
-     local voucher=Pets.VoucherOf(shopDefs.GiftByKey[gift.key]);if voucher then state[voucher.field]=(state[voucher.field]or 0)+1;save();refreshNative()end
+     local voucher=Pets.VoucherOf(shopDefs.GiftByKey[gift.key]);if voucher then state[voucher.field]=(state[voucher.field]or 0)+1;save(true);refreshNative()end
      loadNative('GiftUI').Token({key=gift.key,voucher=true})
     else loadNative('GiftUI').Sent({key=gift.key,name=gift.name})end
     self.giftPhase='Sent'
@@ -1301,7 +1367,7 @@ function app:purchase(id)
      dialog:FindFirstChild('DiscountSubtotalAmount',true).Text=tostring(data.price);dialog:FindFirstChild('DiscountSavingsAmount',true).Text=tostring(data.price-data.cost);dialog:FindFirstChild('DiscountTotalAmount',true).Text=tostring(data.cost)
     end
     dialog.Title.Text='Buy item'
-    if tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
+    if nativePassIcon==''and tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
    end
   end
  end)end
@@ -1339,7 +1405,7 @@ function app:add(kind,key,n)
  n=amount(n or opts.amount)
  if d.subkey then state[d.field]=state[d.field]or{};state[d.field][d.subkey]=(state[d.field][d.subkey]or 0)+n
  else state[d.field]=(state[d.field]or 0)+n end
- save();tell('Added '..n..' '..d.name);return {}
+ save(true);tell('Added '..n..' '..d.name);return {}
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
@@ -1348,7 +1414,7 @@ function app:setStorageUpgrade(kind,on)
  assert(key,'Unknown storage')
  state.passOwn=state.passOwn or{}
  state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
- save();refreshNative()
+ save(true);refreshNative()
  for node,k in pairs(storageHeaders)do if k==kind and self.paintStorage then self.paintStorage(node,k)end end
  return self:storageValue(kind)
 end
@@ -1416,7 +1482,7 @@ function app:setStoragePin(kind,on,value)
  local pin=settings.storagePins[kind]or{value=math.min(89,cap)}
  pin.on=on==true
  if value~=nil then pin.value=math.clamp(math.floor(tonumber(value)or 0),0,cap)end
- settings.storagePins[kind]=pin;save()
+ settings.storagePins[kind]=pin;save(true)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
@@ -1457,7 +1523,7 @@ function app:setGearPreset(hero,on)
  local changed=settings.teamGearPreset==true
  if changed then self:releaseTeamGearPreset()end
  changed=changeGearPreset(hero,on)or changed
- if changed then save();refreshNative()end
+ if changed then save(true);refreshNative()end
  return on==true
 end
 function app:releaseTeamGearPreset()
@@ -1487,18 +1553,18 @@ end
 function app:setTeamGearPreset(on)
  settings.teamGearPreset=on==true
  if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
- save();refreshNative();return settings.teamGearPreset
+ save(true);refreshNative();return settings.teamGearPreset
 end
 function app:setTeamGearPresetGrade(grade)
  assert(grade=='X'or grade=='S','Choose X or S for the team preset')
  settings.teamGearPresetGrade=grade
- self:reconcileGearTeam();save();refreshNative();return grade
+ self:reconcileGearTeam();save(true);refreshNative();return grade
 end
 function app:setTeamGearType(slot,key)
  assert(slot==1 or slot==2,'Choose slot 1 or 2')
  assert(Equip.Defs[key],'Choose a gear item from the catalog')
  settings.teamGearTypes[slot]=key
- self:reconcileGearTeam();save();refreshNative();return key
+ self:reconcileGearTeam();save(true);refreshNative();return key
 end
 settings.teamGearTypes=type(settings.teamGearTypes)=='table'and settings.teamGearTypes or{}
 for i,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do if not Equip.Defs[settings.teamGearTypes[i]]then settings.teamGearTypes[i]=key end end
@@ -1506,7 +1572,81 @@ for i in pairs(settings.teamGearTypes)do if i~=1 and i~=2 then settings.teamGear
 settings.teamGearPresetGrade=settings.teamGearPresetGrade=='S'and'S'or'X'
 if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
 app.beforeSave=function()app:reconcileGearTeam()end
-if app:reconcileGearTeam()then save()end
+if app:reconcileGearTeam()then save(true)end
+
+-- Cosmetic equipment squares follow the native battle card, including card rebuilds.
+local gearCards={}
+local function battleCards()
+ for _,value in pairs(debug.getupvalues(liveUI.RebuildCards))do
+  if type(value)=='table'then
+   for _,entry in pairs(value)do
+    if type(entry)=='table'and typeof(rawget(entry,'card'))=='Instance'and type(rawget(entry,'v'))=='table'and rawget(entry,'gearRow')then return value end
+   end
+  end
+ end
+ return {}
+end
+local function releaseGearCard(card,entry)
+ if entry.watch then entry.watch:Disconnect()end
+ if entry.native.Parent then entry.native.Visible=entry.visible end
+ if entry.root.Parent then entry.root:Destroy()end
+ gearCards[card]=nil
+end
+function app:updateGearCards()
+ if self.dead then return end
+ local active={}
+ if settings.showTeamGearCards then
+  for _,descriptor in pairs(battleCards())do
+   local view=descriptor.v;local card=descriptor.card
+   if descriptor.mine and view.side=='team'and not view.summon and card.Parent and state.owned[view.key]~=nil then
+    active[card]=true
+    local entry=gearCards[card]
+    if not entry then
+     local original=descriptor.gearRow
+     local root=make('Frame',card,{Name='CatalogPixelGearRow',BackgroundTransparency=1,Size=original.Size,Position=original.Position,AnchorPoint=original.AnchorPoint,ZIndex=original.ZIndex})
+     root:SetAttribute('CatalogPixelCosmetic',true)
+     entry={root=root,native=original,visible=original.Visible};gearCards[card]=entry
+     entry.watch=original:GetPropertyChangedSignal('Visible'):Connect(function()if settings.showTeamGearCards and original.Visible then original.Visible=false end end)
+     original.Visible=false
+    end
+    entry.root.Position=descriptor.gearRow.Position;entry.root.Size=descriptor.gearRow.Size
+    local parts={view.key}
+    for slot=1,2 do
+     local id=(state.equip[view.key]or{})[slot]
+     local gear=id and state.gear[id]
+     table.insert(parts,gear and(id..':'..gear.t..':'..tostring(gear.r))or'-')
+    end
+    local signature=table.concat(parts,'|')
+    if entry.signature~=signature then
+     entry.signature=signature;entry.root:ClearAllChildren()
+     for slot=1,2 do
+      local id=(state.equip[view.key]or{})[slot];local gear=id and state.gear[id]
+      if gear and Equip.Defs[gear.t]then
+       local cell=Kit.gearCell(entry.root,{t=gear.t,r=gear.r},{size=58,button=true,ZIndex=13})
+       cell.Name='Slot'..slot;cell.Position=UDim2.fromOffset(4+(slot-1)*64,0)
+       cell:SetAttribute('GearId',id);cell:SetAttribute('GearType',gear.t);cell:SetAttribute('Hero',view.key)
+       Kit.label({Name='Tap',Text='TAP!',max=14,ZIndex=15,strokeSize=2,Size=UDim2.fromOffset(58,16),Position=UDim2.new(0,0,1,-16),Parent=cell,TextColor3=Kit.C.gold})
+       cell.Activated:Connect(function()openNative('Units');initNative('TeamUI').OpenDetail(view.key)end)
+      end
+     end
+    end
+   end
+  end
+ end
+ for card,entry in pairs(gearCards)do if not active[card]then releaseGearCard(card,entry)end end
+end
+function app:setGearCards(on)
+ settings.showTeamGearCards=on==true;save(true);self:updateGearCards();return settings.showTeamGearCards
+end
+app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent then table.insert(list,entry.root)end end;return list end
+local gearCardClock=0
+table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+ gearCardClock+=dt
+ if gearCardClock<.2 then return end;gearCardClock=0
+ if settings.showTeamGearCards or next(gearCards)then app:updateGearCards()end
+end))
+table.insert(app.restoreCallbacks,function()for card,entry in pairs(gearCards)do releaseGearCard(card,entry)end end)
+task.defer(function()app:updateGearCards()end)
 
 local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
 local skinFields={fskin=true,fskinUn=true,skin=true,petSkinOn=true,petSkinHide=true}
@@ -1575,7 +1715,7 @@ function app:clearGroup(group)
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
- save();if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
+ save(true);if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
  tell('Cleared local '..group);return true
 end
 function app:clearType(group,key)
@@ -1618,7 +1758,7 @@ function app:clearType(group,key)
    if self.petOverride then updatePetView()end
   end
  else error('Unknown cleanup group')end
- save();self:updateUnitVisuals();refreshNative();tell('Cleared local '..key);return true
+ save(true);self:updateUnitVisuals();refreshNative();tell('Cleared local '..key);return true
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
@@ -1630,7 +1770,7 @@ function app:undoClearGroup()
  for field,v in pairs(snapshot.removed or{})do
   if v==true then state[field]=nil elseif type(state[field])=='table'then for _,id in ipairs(v)do state[field][id]=nil end end
  end
- save();self:updateUnitVisuals();if settings.patch.petId~=nil then updatePetView()end;refreshNative();return true
+ save(true);self:updateUnitVisuals();if settings.patch.petId~=nil then updatePetView()end;refreshNative();return true
 end
 applyTrade=function(session)
  -- Validate every outgoing entry before changing any inventory field.
@@ -1651,7 +1791,7 @@ applyTrade=function(session)
   for _,item in ipairs(session.them[kind])do local copy=copied(item);copy.id=nil;state[field]['CP_'..(kind=='pets'and'PET_'or'')..H:GenerateGUID(false)]=copy end
  end
  for _,item in ipairs(session.them.eggs)do local d=Pets.Stack[item.k];if d then state[d.field]=(state[d.field]or 0)+item.n end end
- save();if app.petOverride then updatePetView()end;refreshNative();return true
+ save(true);if app.petOverride then updatePetView()end;refreshNative();return true
 end
 
 local blue=Color3.fromRGB(119,78,246)
@@ -1717,7 +1857,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.3',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.4',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1739,7 +1879,7 @@ local function rememberScroll()
 end
 local modeButton
 function app:setLayout(value)
- rememberScroll();layout=value=='Mini'and'Mini'or'Full';settings.layout=layout;save();resize()
+ rememberScroll();layout=value=='Mini'and'Mini'or'Full';settings.layout=layout;save(true);resize()
  self.layout=layout
  page.Size=UDim2.fromOffset(W,panelH-130);status.Position=UDim2.fromOffset(12,panelH-24);status.Size=UDim2.fromOffset(W,18)
  modeButton.Text=layout=='Mini'and'Full'or'Mini'
@@ -1806,7 +1946,7 @@ local function selection(parent,row)
   text(frame,label,x,0,w,16,10)
   local b=box(frame,opts[key],x,19,w,30)
   b.Name='Amount_'..key
-  local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save()end
+  local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save(true)end
   b.FocusLost:Connect(commit);return commit,b
  end
  local function quick(frame,key,field,x,w,values)
@@ -1818,7 +1958,7 @@ local function selection(parent,row)
   end
   for i,value in ipairs(values)do
    local b=button(frame,tostring(value),x+(i-1)*(bw+gap),0,bw,26,function()
-    opts[key]=value;field.Text=tostring(value);save();highlight()
+    opts[key]=value;field.Text=tostring(value);save(true);highlight()
    end)
    b.Name='Preset_'..key..'_'..value;b.TextSize=bw<36 and 10 or 12
    buttons[value]=b
@@ -1826,7 +1966,7 @@ local function selection(parent,row)
   field:GetPropertyChangedSignal('Text'):Connect(highlight);highlight()
  end
  local function cycle(frame,label,values,get,set,x,w)
-  local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save();b.Text=label..': '..tostring(get())end)
+  local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save(true);b.Text=label..': '..tostring(get())end)
   return b
  end
  if kind=='Units'then
@@ -1854,7 +1994,7 @@ local function selection(parent,row)
    cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
    for i=1,row.def.shinyForms do
     local b=make('ImageButton',f,{Name='Form'..i,Image=require(RS.Client.Assets).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
-    b.Activated:Connect(function()opts.form=i;save();render()end)
+    b.Activated:Connect(function()opts.form=i;save(true);render()end)
    end
   end
   local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
@@ -1872,6 +2012,11 @@ local function selection(parent,row)
   local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
+  local show,showWidth=line(1,32)
+  local display;display=button(show,settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF',0,0,showWidth,32,function()
+   app:setGearCards(not settings.showTeamGearCards)
+   display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
+  end,settings.showTeamGearCards and blue or surface);display.Name='GearCardsToggle'
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
@@ -1921,6 +2066,12 @@ local function selection(parent,row)
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
 local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
+function app:updateBotStatus()
+ local message=self.bot and('@'..self.bot.name..' · +5% · available in Gift')or'No bot joined'
+ for _,key in ipairs({'TradeBotStatus','ShopBotStatus'})do
+  local label=page:FindFirstChild(key,true);if label then label.Text=message end
+ end
+end
 local function readBoost(chip)
  if not chip or not chip.Visible then return 0 end
  for _,n in ipairs(chip:GetDescendants())do if n:IsA('TextLabel')then local p=n.Text:match('(%d+)%%');if p then return tonumber(p)end end end
@@ -1941,6 +2092,7 @@ end
 function app:removeBot()
  if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
  local old=self.bot;self.bot=nil;self.friendPercent=nil
+ self:updateBotStatus()
  if old and self.onBotChanged then self:onBotChanged(old)end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
@@ -1948,10 +2100,11 @@ function app:removeBot()
 end
 function app:spawnBot(name)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
- settings.partner=name;settings.botLevel=nil;save()
+ settings.partner=name;settings.botLevel=nil;save(true)
  if self.bot then self:removeBot()end
  self.bot={name=name,id=-100}
  self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
+ self:updateBotStatus()
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
  if self.joinNotice then self.joinNotice:Destroy()end
@@ -1974,14 +2127,7 @@ function app:spawnBot(name)
  end
  if label then label.Text='@'..name..' joined you'end
  self.joinNotice=notice
- task.spawn(function()
-  local ok,id=pcall(P.GetUserIdFromNameAsync,P,name)
-  if ok and app.bot and app.bot.name==name and app.joinNotice==notice then
-   app.bot.avatarId=id
-   if avatar and avatar.Parent then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end
-   if app.refreshGiftBot then app:refreshGiftBot()end
-  end
- end)
+ self:resolveBotAvatar(self.bot)
  task.delay(6,function()if notice.Parent then notice:Destroy()end end)
  tell('Bot joined · local preview');return self.bot
 end
@@ -1991,15 +2137,16 @@ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(fun
 end))
 local function tradePage()
  text(page,'Trade bot · Local',0,0,W,24,14)
- local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username'
+ local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username';target.Name='TradeBotUsername'
  local half=(W-8)/2
- button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue)
- button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end)
+ local join=button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue);join.Name='TradeBotJoin'
+ local remove=button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end);remove.Name='TradeBotRemove'
  button(page,'Bot invites you',0,126,half,36,function()app:inviteBot()end,blue)
  button(page,'Open Trade',half+8,126,half,36,function()app:openTrade(target.Text)end)
  button(page,'Partner Ready',0,172,half,36,function()app:partnerReady()end)
  button(page,'Cancel Trade',half+8,172,half,36,function()localCall('Trade','cancel')end)
- text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,225,W,44,12)
+ local botStatus=text(page,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,216,W,24,11);botStatus.Name='TradeBotStatus'
+ text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,245,W,36,11)
  button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
  button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
  button(page,'Open Gear',0,332,W,34,function()openNative('Gear')end)
@@ -2078,7 +2225,7 @@ local function shopPage()
   local target=box(toolsPage,settings.partner or'',0,25,width,32);target.Name='ShopBotUsername';target.PlaceholderText='@username'
   local join=button(toolsPage,'Bot join',0,65,half,32,function()app:spawnBot(target.Text);render()end,blue);join.Name='ShopBotJoin'
   local remove=button(toolsPage,'Remove bot',half+8,65,half,32,function()app:removeBot();render()end);remove.Name='ShopBotRemove'
-  text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11)
+  local status=text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11);status.Name='ShopBotStatus'
   for i,entry in ipairs({{'Gear','bag','Bigger Bag'},{'Pet','petbag','Pet Storage'}})do
    local shown,cap=app:storageValue(entry[1]);local enabled=Defs.HasPass(state,entry[2]);local y=137+(i-1)*50
    local product;for _,row in ipairs(app:shopRows('Pass'))do if row.key==entry[2]then product=row;break end end
@@ -2112,7 +2259,7 @@ local hudRefs={};for _,v in pairs(debug.getupvalues(require(RS.Client.UI).SetHUD
 function app:applyHUD(key,value)
  value=math.max(0,math.floor(tonumber(value)or 0))
  if key=='gems'or key=='paidGems'then state[key]=value end
- settings.hud[key]=value;save()
+ settings.hud[key]=value;save(true)
  local targets={};local ref=hudRefs[key];if key=='level'then ref=hudRefs.level end
  if typeof(ref)=='Instance'and ref:IsA('TextLabel')then targets[ref]=key=='wave'and'WAVE '..value or key=='best'and'BEST '..value or Kit.fmt(value)end
  if key=='unitLevel'then for _,n in ipairs(ctx.hud:GetDescendants())do if n:IsA('TextLabel')and n.Text:match('^LV%d+$')then targets[n]='LV'..value end end end
@@ -2130,7 +2277,7 @@ function app:resetHUD()
  self.hudPinned={};for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end;self.hudValues={}
  local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(RS.Client.UI).Xp,{level=level,xp=real.xp or 0})end
  for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
- settings.hud={};save();refreshNative()
+ settings.hud={};save(true);refreshNative()
 end
 local function hudPage()
  local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}
@@ -2207,7 +2354,7 @@ for i,name in ipairs(tabNames)do
  tabs[i]=button(panel,name,0,60,80,30,function()rememberScroll();category=name;selected='';rarity=0;query='';render()end)
 end
 function app:close()
- if self.dead then return end;self.dead=true;save();flushSave()
+ if self.dead then return end;self:checkpoint();self.dead=true
  pcall(native.Event,'closed',{msg='Local trade closed'})
  for _,c in ipairs(self.connections)do c:Disconnect()end
  for i=#self.restoreCallbacks,1,-1 do pcall(self.restoreCallbacks[i])end

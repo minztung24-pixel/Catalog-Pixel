@@ -27,7 +27,7 @@ function app:add(kind,key,n)
  n=amount(n or opts.amount)
  if d.subkey then state[d.field]=state[d.field]or{};state[d.field][d.subkey]=(state[d.field][d.subkey]or 0)+n
  else state[d.field]=(state[d.field]or 0)+n end
- save();tell('Added '..n..' '..d.name);return {}
+ save(true);tell('Added '..n..' '..d.name);return {}
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
@@ -36,7 +36,7 @@ function app:setStorageUpgrade(kind,on)
  assert(key,'Unknown storage')
  state.passOwn=state.passOwn or{}
  state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
- save();refreshNative()
+ save(true);refreshNative()
  for node,k in pairs(storageHeaders)do if k==kind and self.paintStorage then self.paintStorage(node,k)end end
  return self:storageValue(kind)
 end
@@ -104,7 +104,7 @@ function app:setStoragePin(kind,on,value)
  local pin=settings.storagePins[kind]or{value=math.min(89,cap)}
  pin.on=on==true
  if value~=nil then pin.value=math.clamp(math.floor(tonumber(value)or 0),0,cap)end
- settings.storagePins[kind]=pin;save()
+ settings.storagePins[kind]=pin;save(true)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
@@ -145,7 +145,7 @@ function app:setGearPreset(hero,on)
  local changed=settings.teamGearPreset==true
  if changed then self:releaseTeamGearPreset()end
  changed=changeGearPreset(hero,on)or changed
- if changed then save();refreshNative()end
+ if changed then save(true);refreshNative()end
  return on==true
 end
 function app:releaseTeamGearPreset()
@@ -175,18 +175,18 @@ end
 function app:setTeamGearPreset(on)
  settings.teamGearPreset=on==true
  if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
- save();refreshNative();return settings.teamGearPreset
+ save(true);refreshNative();return settings.teamGearPreset
 end
 function app:setTeamGearPresetGrade(grade)
  assert(grade=='X'or grade=='S','Choose X or S for the team preset')
  settings.teamGearPresetGrade=grade
- self:reconcileGearTeam();save();refreshNative();return grade
+ self:reconcileGearTeam();save(true);refreshNative();return grade
 end
 function app:setTeamGearType(slot,key)
  assert(slot==1 or slot==2,'Choose slot 1 or 2')
  assert(Equip.Defs[key],'Choose a gear item from the catalog')
  settings.teamGearTypes[slot]=key
- self:reconcileGearTeam();save();refreshNative();return key
+ self:reconcileGearTeam();save(true);refreshNative();return key
 end
 settings.teamGearTypes=type(settings.teamGearTypes)=='table'and settings.teamGearTypes or{}
 for i,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do if not Equip.Defs[settings.teamGearTypes[i]]then settings.teamGearTypes[i]=key end end
@@ -194,4 +194,4 @@ for i in pairs(settings.teamGearTypes)do if i~=1 and i~=2 then settings.teamGear
 settings.teamGearPresetGrade=settings.teamGearPresetGrade=='S'and'S'or'X'
 if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
 app.beforeSave=function()app:reconcileGearTeam()end
-if app:reconcileGearTeam()then save()end
+if app:reconcileGearTeam()then save(true)end

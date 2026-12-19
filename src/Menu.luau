@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.3',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.4',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -83,7 +83,7 @@ local function rememberScroll()
 end
 local modeButton
 function app:setLayout(value)
- rememberScroll();layout=value=='Mini'and'Mini'or'Full';settings.layout=layout;save();resize()
+ rememberScroll();layout=value=='Mini'and'Mini'or'Full';settings.layout=layout;save(true);resize()
  self.layout=layout
  page.Size=UDim2.fromOffset(W,panelH-130);status.Position=UDim2.fromOffset(12,panelH-24);status.Size=UDim2.fromOffset(W,18)
  modeButton.Text=layout=='Mini'and'Full'or'Mini'
@@ -150,7 +150,7 @@ local function selection(parent,row)
   text(frame,label,x,0,w,16,10)
   local b=box(frame,opts[key],x,19,w,30)
   b.Name='Amount_'..key
-  local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save()end
+  local function commit()opts[key]=math.clamp(math.floor(tonumber(b.Text)or 1),1,maxValue or 9999);b.Text=tostring(opts[key]);save(true)end
   b.FocusLost:Connect(commit);return commit,b
  end
  local function quick(frame,key,field,x,w,values)
@@ -162,7 +162,7 @@ local function selection(parent,row)
   end
   for i,value in ipairs(values)do
    local b=button(frame,tostring(value),x+(i-1)*(bw+gap),0,bw,26,function()
-    opts[key]=value;field.Text=tostring(value);save();highlight()
+    opts[key]=value;field.Text=tostring(value);save(true);highlight()
    end)
    b.Name='Preset_'..key..'_'..value;b.TextSize=bw<36 and 10 or 12
    buttons[value]=b
@@ -170,7 +170,7 @@ local function selection(parent,row)
   field:GetPropertyChangedSignal('Text'):Connect(highlight);highlight()
  end
  local function cycle(frame,label,values,get,set,x,w)
-  local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save();b.Text=label..': '..tostring(get())end)
+  local b;b=button(frame,label..': '..tostring(get()),x,0,w,32,function()local i=table.find(values,get())or 0;set(values[i%#values+1]);save(true);b.Text=label..': '..tostring(get())end)
   return b
  end
  if kind=='Units'then
@@ -198,7 +198,7 @@ local function selection(parent,row)
    cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
    for i=1,row.def.shinyForms do
     local b=make('ImageButton',f,{Name='Form'..i,Image=require(RS.Client.Assets).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
-    b.Activated:Connect(function()opts.form=i;save();render()end)
+    b.Activated:Connect(function()opts.form=i;save(true);render()end)
    end
   end
   local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
@@ -216,6 +216,11 @@ local function selection(parent,row)
   local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
+  local show,showWidth=line(1,32)
+  local display;display=button(show,settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF',0,0,showWidth,32,function()
+   app:setGearCards(not settings.showTeamGearCards)
+   display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
+  end,settings.showTeamGearCards and blue or surface);display.Name='GearCardsToggle'
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
@@ -265,6 +270,12 @@ local function selection(parent,row)
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
 local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
+function app:updateBotStatus()
+ local message=self.bot and('@'..self.bot.name..' · +5% · available in Gift')or'No bot joined'
+ for _,key in ipairs({'TradeBotStatus','ShopBotStatus'})do
+  local label=page:FindFirstChild(key,true);if label then label.Text=message end
+ end
+end
 local function readBoost(chip)
  if not chip or not chip.Visible then return 0 end
  for _,n in ipairs(chip:GetDescendants())do if n:IsA('TextLabel')then local p=n.Text:match('(%d+)%%');if p then return tonumber(p)end end end
@@ -285,6 +296,7 @@ end
 function app:removeBot()
  if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
  local old=self.bot;self.bot=nil;self.friendPercent=nil
+ self:updateBotStatus()
  if old and self.onBotChanged then self:onBotChanged(old)end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
@@ -292,10 +304,11 @@ function app:removeBot()
 end
 function app:spawnBot(name)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
- settings.partner=name;settings.botLevel=nil;save()
+ settings.partner=name;settings.botLevel=nil;save(true)
  if self.bot then self:removeBot()end
  self.bot={name=name,id=-100}
  self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
+ self:updateBotStatus()
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
  if self.joinNotice then self.joinNotice:Destroy()end
@@ -318,14 +331,7 @@ function app:spawnBot(name)
  end
  if label then label.Text='@'..name..' joined you'end
  self.joinNotice=notice
- task.spawn(function()
-  local ok,id=pcall(P.GetUserIdFromNameAsync,P,name)
-  if ok and app.bot and app.bot.name==name and app.joinNotice==notice then
-   app.bot.avatarId=id
-   if avatar and avatar.Parent then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end
-   if app.refreshGiftBot then app:refreshGiftBot()end
-  end
- end)
+ self:resolveBotAvatar(self.bot)
  task.delay(6,function()if notice.Parent then notice:Destroy()end end)
  tell('Bot joined · local preview');return self.bot
 end
@@ -335,15 +341,16 @@ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(fun
 end))
 local function tradePage()
  text(page,'Trade bot · Local',0,0,W,24,14)
- local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username'
+ local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username';target.Name='TradeBotUsername'
  local half=(W-8)/2
- button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue)
- button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end)
+ local join=button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue);join.Name='TradeBotJoin'
+ local remove=button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end);remove.Name='TradeBotRemove'
  button(page,'Bot invites you',0,126,half,36,function()app:inviteBot()end,blue)
  button(page,'Open Trade',half+8,126,half,36,function()app:openTrade(target.Text)end)
  button(page,'Partner Ready',0,172,half,36,function()app:partnerReady()end)
  button(page,'Cancel Trade',half+8,172,half,36,function()localCall('Trade','cancel')end)
- text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,225,W,44,12)
+ local botStatus=text(page,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,216,W,24,11);botStatus.Name='TradeBotStatus'
+ text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,245,W,36,11)
  button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
  button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
  button(page,'Open Gear',0,332,W,34,function()openNative('Gear')end)
@@ -422,7 +429,7 @@ local function shopPage()
   local target=box(toolsPage,settings.partner or'',0,25,width,32);target.Name='ShopBotUsername';target.PlaceholderText='@username'
   local join=button(toolsPage,'Bot join',0,65,half,32,function()app:spawnBot(target.Text);render()end,blue);join.Name='ShopBotJoin'
   local remove=button(toolsPage,'Remove bot',half+8,65,half,32,function()app:removeBot();render()end);remove.Name='ShopBotRemove'
-  text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11)
+  local status=text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11);status.Name='ShopBotStatus'
   for i,entry in ipairs({{'Gear','bag','Bigger Bag'},{'Pet','petbag','Pet Storage'}})do
    local shown,cap=app:storageValue(entry[1]);local enabled=Defs.HasPass(state,entry[2]);local y=137+(i-1)*50
    local product;for _,row in ipairs(app:shopRows('Pass'))do if row.key==entry[2]then product=row;break end end

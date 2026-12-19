@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.3
+-- Catalog Pixel local catalog. v2.3.4
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.3',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.4',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -45,6 +45,7 @@ env.APLPreview=app
 local baseline=copied(ctx.data())
 local state=copied(baseline)
 local settingsPath='CatalogPixel-v2-'..player.UserId..'.json'
+local backupPath=settingsPath..'.backup'
 local settings={schema=2,patch={},removed={},hud={},partner='',botLevel=50}
 local function readSettings(path)
  if type(readfile)~='function'then return end
@@ -52,6 +53,10 @@ local function readSettings(path)
  if ok and type(v)=='table'then return v end
 end
 local saved=readSettings(settingsPath)
+if not(saved and saved.schema==2 and type(saved.patch)=='table')then
+ local backup=readSettings(backupPath)
+ if backup and backup.schema==2 and type(backup.patch)=='table'then saved=backup;app.recoveredSettings=true end
+end
 if saved and saved.schema==2 then settings=saved
 else
  local legacy=readSettings('APLPreview-v1-'..player.UserId..'.json')
@@ -90,17 +95,27 @@ local function same(a,b)
 end
 local pendingWrite=false
 local lastWritten
+local lastSnapshot
 app.metrics={writes=0,nativeRefreshes=0,rebases=0,visualRebuilds=0}
 local function flushSave()
+ if env.APLPreview~=app then pendingWrite=false;return false end
  pendingWrite=false
- if type(writefile)~='function'then return end
+ if type(writefile)~='function'then app.persistenceError='File saving is unavailable in this runtime';return false end
+ if lastSnapshot and same(settings,lastSnapshot)then return true end
  local encoded=H:JSONEncode(settings)
- if encoded==lastWritten then return end
+ if encoded==lastWritten then return true end
+ -- A complete second copy is written before replacing the primary settings file.
+ local backupOK,backupError=pcall(writefile,backupPath,encoded)
  local ok,err=pcall(writefile,settingsPath,encoded)
- if ok then lastWritten=encoded;app.metrics.writes+=1 else table.insert(app.errors,tostring(err))end
+ if ok or backupOK then app.metrics.writes+=1 end
+ if ok and backupOK then lastWritten=encoded;lastSnapshot=copied(settings)end
+ app.persistenceError=not ok and tostring(err)or not backupOK and tostring(backupError)or nil
+ if app.persistenceError then table.insert(app.errors,app.persistenceError)end
+ return ok and backupOK
 end
 local batching=0
-local function save()
+local function save(immediate)
+ if app.dead or env.APLPreview~=app then return end
  if batching>0 then return end
  if app.beforeSave and not app.dead then app.beforeSave()end
  settings.patch={};settings.removed={}
@@ -114,8 +129,13 @@ local function save()
    if #removed>0 then settings.removed[k]=removed end
   elseif v~=b then if v==nil then settings.removed[k]=true else settings.patch[k]=v end end
  end
- if not pendingWrite then pendingWrite=true;task.delay(.4,function()if pendingWrite then flushSave()end end)end
+ if immediate then flushSave()
+ elseif not pendingWrite then pendingWrite=true;task.delay(.4,function()if pendingWrite and not app.dead then flushSave()end end)end
 end
+function app:checkpoint()if self.dead then return false end;save(true);return not self.persistenceError end
+table.insert(app.connections,input.WindowFocusReleased:Connect(function()if pendingWrite then app:checkpoint()end end))
+table.insert(app.connections,player.OnTeleport:Connect(function()app:checkpoint()end))
+table.insert(app.connections,P.PlayerRemoving:Connect(function(leaving)if leaving==player then app:checkpoint()end end))
 local function data()return state end
 local function syncData()
  -- Rebase local display changes over new server snapshots without dropping spawned copies.
@@ -187,14 +207,14 @@ for k,v in pairs({bagAmount=1,spawnAmount=1,amount=1,quality='S',stars=5,shiny=f
 settings.controls=opts
 function app:addUnitCopies(key,n)
  local def=assert(Pets.UnitStacks[key],'This fighter has no inventory item in the game; use Spawn')
- state[def.field]=(state[def.field]or 0)+amount(n);save();tell('Added copies to Inventory');return state[def.field]
+ state[def.field]=(state[def.field]or 0)+amount(n);save(true);tell('Added copies to Inventory');return state[def.field]
 end
 function app:spawnUnit(key,n,level)
  assert(Defs.Chars[key]);n=amount(n)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save();tell('Spawned in Heroes · max +5');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes · max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}
@@ -209,7 +229,7 @@ function app:add(kind,key,n)
   end
  elseif kind=='PetSkin'then local def=assert(Pets.Stack['psk_'..key]);state[def.field]=(state[def.field]or 0)+n
  else local def=assert(Pets.Stack[key]);state[def.field]=(state[def.field]or 0)+n end
- save();tell('Added '..n..' '..key);return ids
+ save(true);tell('Added '..n..' '..key);return ids
 end
 app.data=data;app.settings=settings;app.options=opts;app.rollGear=rollGear;app.rollPet=rollPet;app.syncData=syncData;app.save=save
 
@@ -217,7 +237,7 @@ function app:batch(fn)
  batching+=1
  local result={xpcall(fn,debug.traceback)}
  batching-=1
- if batching==0 then save()end
+ if batching==0 then save(true)end
  assert(result[1],result[2]);return unpack(result,2)
 end
 app.flushSave=flushSave

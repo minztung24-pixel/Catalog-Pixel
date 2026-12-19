@@ -65,7 +65,7 @@ function app:clearGroup(group)
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
- save();if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
+ save(true);if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
  tell('Cleared local '..group);return true
 end
 function app:clearType(group,key)
@@ -108,7 +108,7 @@ function app:clearType(group,key)
    if self.petOverride then updatePetView()end
   end
  else error('Unknown cleanup group')end
- save();self:updateUnitVisuals();refreshNative();tell('Cleared local '..key);return true
+ save(true);self:updateUnitVisuals();refreshNative();tell('Cleared local '..key);return true
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
@@ -120,7 +120,7 @@ function app:undoClearGroup()
  for field,v in pairs(snapshot.removed or{})do
   if v==true then state[field]=nil elseif type(state[field])=='table'then for _,id in ipairs(v)do state[field][id]=nil end end
  end
- save();self:updateUnitVisuals();if settings.patch.petId~=nil then updatePetView()end;refreshNative();return true
+ save(true);self:updateUnitVisuals();if settings.patch.petId~=nil then updatePetView()end;refreshNative();return true
 end
 applyTrade=function(session)
  -- Validate every outgoing entry before changing any inventory field.
@@ -141,5 +141,5 @@ applyTrade=function(session)
   for _,item in ipairs(session.them[kind])do local copy=copied(item);copy.id=nil;state[field]['CP_'..(kind=='pets'and'PET_'or'')..H:GenerateGUID(false)]=copy end
  end
  for _,item in ipairs(session.them.eggs)do local d=Pets.Stack[item.k];if d then state[d.field]=(state[d.field]or 0)+item.n end end
- save();if app.petOverride then updatePetView()end;refreshNative();return true
+ save(true);if app.petOverride then updatePetView()end;refreshNative();return true
 end
