@@ -3,9 +3,10 @@
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.5.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.6.lua"))()
 ```
 
+- Native UI loading and Init are serialized per module. Concurrent Heroes/sidebar requests share the same module and wait until its context and windows are ready. Readiness belongs to the exact module instance, preventing an uninitialized replacement TeamUI from inheriting an old ready flag. A failed Init clears readiness so a later click can retry. Native game Heroes, Open Heroes and captured game callbacks use this same path after Spawn and saved-state reloads.
 - Bot avatars resolve the entered username through the native thumbnail API and stay attached to the Gift row when player joins, leaves or list rebuilds replace it. Trade shows the shared @username/+5% status next to Join/Remove.
 - Game Pass checkout always uses its native pass art from the first frame, including Gift and Plus; late product metadata can update price/text but cannot replace that icon with a placeholder. Other product icon sources are unchanged.
 - Hero Gear icons has an independent ON/OFF control in Gear. It shows the current two local equipment slots above the four live battle cards, follows native card rebuilds and team/item changes, and restores original gear rows when OFF. The Friends clone keeps the genuine Friends ZIndex, so native card/gear layers remain in front without moving the Friends bar. A manual gear replacement updates that hero and releases the automatic team pin; the other heroes keep their current pieces. Configured team-slot replacements update all four heroes while team equip is ON. Clicking an icon opens that hero detail; it does not send a gear-ability request or alter combat statistics.
@@ -50,3 +51,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. Add/Spawn and se
 [2.3.4 validation](validation-2.3.4.json) covers loaded bot thumbnails and Gift row replacement, Trade status/removal, native pass art against late metadata, four battle-card Gear overlays and rebuilds, stat isolation, immediate persistence, a fresh module-cache reload, corrupt-primary recovery, stale callback protection, batched writes and regression checks. A real game reconnect was not forced during verification.
 
 [2.3.5 validation](validation-2.3.5.json) includes the full 2.3.4 checks plus native Friends/Gear layer ordering, unchanged Friends position, exact manual replacement, configured replacements across all four heroes, and OFF/card-rebuild restoration.
+
+[2.3.6 validation](validation-2.3.6.json) covers the reproduced Heroes initialization failure, five simultaneous cold requests with one load and one Init, retry after an Init failure, the actual game sidebar after all five Spawn categories, repeated opens, saved-state reloads and the existing menu regression checks.

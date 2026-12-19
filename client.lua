@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.5
+-- Catalog Pixel local catalog. v2.3.6
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.5',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.6',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -288,6 +288,9 @@ function fakeNet.Event(name)
  return {OnClientEvent=events[name].Event,FireServer=function(_,...)return localCall(name,...)end}
 end
 local loadNative
+local nativeLoads={}
+local nativeInitializations={}
+local initializedModules={}
 local serviceProxies={}
 local function ownedService(name)
  if serviceProxies[name]then return serviceProxies[name]end
@@ -326,22 +329,33 @@ local function sandboxRequire(module)
 end
 loadNative=function(name)
  if app.modules[name]then return app.modules[name]end
- local module=assert(RS.Client:FindFirstChild(name),'Native module missing: '..name)
- env.CatalogPixelSources=env.CatalogPixelSources or{}
- local source=env.CatalogPixelSources[module]
- if not source then source=assert(decompile(module));env.CatalogPixelSources[module]=source end
- -- Some inspectors emit the reserved word as a parameter type, which Luau cannot compile.
- source=source:gsub(':%s*function([,%)])',': any%1')
- local chunk,err=loadstring(source,'CatalogPixel.Native.'..name)
- assert(chunk,err)
- local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})
- scope.game=setmetatable({GetService=function(_,key)
-  if(name=='ShopUI'or name=='GiftUI')and shopServices and shopServices[key]then return shopServices[key]end
-  if key=='UserInputService'or key=='GuiService'then return ownedService(key)end
-  return game:GetService(key)
- end},{__index=function(_,key)return game[key]end})
- setfenv(chunk,scope)
- local result=chunk();app.modules[name]=result;return result
+ local pending=nativeLoads[name]
+ if pending then
+  assert(pending.owner~=coroutine.running(),'Recursive native load: '..name)
+  while not pending.done do assert(not app.dead,'Catalog closed while loading '..name);task.wait()end
+  assert(pending.ok,pending.error);return pending.result
+ end
+ local job={owner=coroutine.running()};nativeLoads[name]=job
+ job.ok,job.result=xpcall(function()
+  local module=assert(RS.Client:FindFirstChild(name),'Native module missing: '..name)
+  env.CatalogPixelSources=env.CatalogPixelSources or{}
+  local source=env.CatalogPixelSources[module]
+  if not source then source=assert(decompile(module));env.CatalogPixelSources[module]=source end
+  source=source:gsub(':%s*function([,%)])',': any%1')
+  local chunk,err=loadstring(source,'CatalogPixel.Native.'..name);assert(chunk,err)
+  local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})
+  scope.game=setmetatable({GetService=function(_,key)
+   if(name=='ShopUI'or name=='GiftUI')and shopServices and shopServices[key]then return shopServices[key]end
+   if key=='UserInputService'or key=='GuiService'then return ownedService(key)end
+   return game:GetService(key)
+  end},{__index=function(_,key)return game[key]end})
+  setfenv(chunk,scope)
+  local result=chunk()
+  assert(not app.dead and env.APLPreview==app,'Catalog closed while loading '..name)
+  app.modules[name]=result;return result
+ end,debug.traceback)
+ job.error=not job.ok and job.result or nil;job.done=true;nativeLoads[name]=nil
+ assert(job.ok,job.error);return job.result
 end
 Kit=loadNative('UIKit')
 native=loadNative('TradeUI');app.native=native
@@ -393,14 +407,26 @@ local function contextFor(name)
 end
 local function initNative(name)
  local m=loadNative(name)
- if not app.initialized[name]then
-  app.initialized[name]=true
-  local ok,err=pcall(m.Init,contextFor(name))
-  if not ok then app.initialized[name]=nil;error(name..': '..tostring(err))end
+ if initializedModules[name]==m and app.initialized[name]then return m end
+ local pending=nativeInitializations[name]
+ if pending then
+  assert(pending.owner~=coroutine.running(),'Recursive native initialization: '..name)
+  while not pending.done do assert(not app.dead,'Catalog closed while initializing '..name);task.wait()end
+  assert(pending.ok,pending.error);return initNative(name)
  end
+ local job={owner=coroutine.running()};nativeInitializations[name]=job
+ app.initialized[name]=nil;initializedModules[name]=nil
+ job.ok,job.error=xpcall(function()
+  m.Init(contextFor(name))
+  assert(not app.dead and env.APLPreview==app,'Catalog closed while initializing '..name)
+  initializedModules[name]=m;app.initialized[name]=true
+ end,debug.traceback)
+ if not job.ok then app.initialized[name]=nil;initializedModules[name]=nil end
+ job.done=true;nativeInitializations[name]=nil
+ assert(job.ok,name..': '..tostring(job.error))
  return m
 end
-native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true
+native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModules.TradeUI=native
 openNative=function(kind,key)
  app.navigationCount=(app.navigationCount or 0)+1
  syncData()
@@ -492,7 +518,10 @@ updatePetView=function()
   else petView.Clear()end
  end,debug.traceback)
  petUpdating=false
- if not ok then table.insert(app.errors,'Pet display: '..tostring(err));restorePets();return end
+ if not ok then
+  if not app.dead and env.APLPreview==app and generation==petGeneration then table.insert(app.errors,'Pet display: '..tostring(err))end
+  restorePets();return
+ end
  if petQueued and app.petOverride and not app.dead then petQueued=false;task.defer(updatePetView)end
 end
 restorePets=function()
@@ -1861,7 +1890,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.5',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.6',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
