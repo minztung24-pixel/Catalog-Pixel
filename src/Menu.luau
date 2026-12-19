@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.8',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v'..app.version,12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -96,22 +96,24 @@ local hide=button(panel,'P',0,10,40,32,toggle);hide.Position=UDim2.new(1,-96,0,1
 local exit=button(panel,'X',0,10,36,32,function()app:close()end,Color3.fromRGB(164,47,72));exit.Position=UDim2.new(1,-48,0,10)
 table.insert(app.connections,workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(resize))
 local function rarityName(n,kind)
- local info=kind=='Gear'and realMeta.GearRarities[n]or kind=='Pet'and Pets.Rarities[n]or kind=='PetSkin'and Pets.SkinRarity[n]or(n==6 and Defs.DivineRarity or n==5 and Defs.SecretRarity or Defs.Rarities[n])
+ local info=kind=='Gear'and realMeta.GearRarities[n]or kind=='Pet'and Pets.Rarities[n]or(kind=='PetSkin'or kind=='Charm')and Pets.SkinRarity[n]or(n==6 and Defs.DivineRarity or n==5 and Defs.SecretRarity or Defs.Rarities[n])
  return type(info)=='table'and info.name or tostring(n)
 end
 local function rows(kindOverride)
  local kind=kindOverride or(category=='Units'and'Units'or subtype)
- local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or kind=='PetSkin'and Pets.Skins or itemDefinitions
+ local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or(kind=='PetSkin'or kind=='Charm')and Pets.Skins or kind=='UnitSkin'and Defs.FighterSkins or itemDefinitions
  local list={}
  for key,def in pairs(defs)do if type(def)=='table'and type(key)=='string'then
   local name=def.name or key
   local r=kind=='Units'and(def.born and(def.divine and 6 or 5)or def.rarity)or def.rarity or def.r or 0
-  if(rarity==0 or kind~='Units'or r==rarity)and(name..' '..key):lower():find(query:lower(),1,true)then table.insert(list,{key=key,name=name,rarity=r,def=def})end
+  local separate=kind=='Item'and(key:match('^psk_')or key:match('^fsk_'))
+  if not separate and(rarity==0 or kind~='Units'or r==rarity)and(name..' '..key):lower():find(query:lower(),1,true)then table.insert(list,{key=key,name=name,rarity=r,def=def})end
  end end
  table.sort(list,function(a,b)if a.rarity~=b.rarity then return a.rarity>b.rarity end;return a.name<b.name end)
  return list
 end
 local function catalogIcon(parent,kind,key,size,position)
+ if kind=='Charm'or kind=='PetSkin'then key=key:gsub('^psk_','')elseif kind=='UnitSkin'then key=key:gsub('^fsk_','')end
  local holder=make('Frame',parent,{Name='CatalogIcon',BackgroundTransparency=1,Size=UDim2.fromOffset(size,size),Position=position})
  if kind=='Units'then
   ctx.sprite(holder,key,Defs.Chars[key].born==true,{skin=Defs.SkinShown(state,key)or false,Size=UDim2.fromScale(1,1)})
@@ -119,8 +121,12 @@ local function catalogIcon(parent,kind,key,size,position)
  elseif kind=='Pet'then
   local cell=initNative('PetsUI').Cell(holder,{k=key,s=Pets.CleanRoll(key,{}),st=0},{size=size,ZIndex=3})
   local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
- elseif kind=='PetSkin'then
-  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(clientModule('Assets')).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+ elseif kind=='PetSkin'or kind=='Charm'then
+  local icon=make('ImageLabel',holder,{Name='CharmIcon',BackgroundTransparency=1,Size=UDim2.fromScale(1,1)})
+  assert(loadNative('CharmArt').Icon(icon,key,false),'Charm icon missing: '..key)
+ elseif kind=='UnitSkin'then
+  local def=Defs.FighterSkins[key]
+  ctx.sprite(holder,def.char,true,{skin=key,Size=UDim2.fromScale(1,1)})
  else
   local d=itemDefinitions[key]
   if not d and Defs.FighterSkins[key]then d=itemDefinitions['fsk_'..key]end
@@ -203,13 +209,22 @@ local function selection(parent,row)
   end
   local a,aw=line(2,34);button(a,'Spawn Pets',0,0,aw,34,function()commit();app:add('Pet',row.key);refreshNative()end,blue);button(a,'Open Pets',aw+8,0,aw,34,function()openNative('Pet')end)
   local t,tw=line(1,32);button(t,'Spawn random pets',0,0,tw,32,function()commit();app:batch(function()for i=1,opts.amount do app:add('Pet',Pets.Keys[math.random(#Pets.Keys)],1);if i%50==0 then task.wait()end end end);refreshNative()end)
- elseif kind=='PetSkin'then
+ elseif kind=='PetSkin'or kind=='Charm'then
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
-  local a,aw=line(2,36);button(a,'Add Skin',0,0,aw,36,function()commit();app:addPetSkin(row.key,opts.amount);refreshNative()end,blue)
-  button(a,'Wear Skin',aw+8,0,aw,36,function()app:wearPetSkin(row.key);refreshNative()end,blue)
-  local o,ow=line(1,34);button(o,'Open Pets / Skins',0,0,ow,34,function()openNative('PetSkin')end)
-  local n,nw=line(1,34);text(n,'Wear uses the equipped pet; the native Skins tab lets you pick another pet.',0,0,nw,34,11)
+  local a,aw=line(2,36);button(a,'Add Charm',0,0,aw,36,function()commit();app:addCharm(row.key,opts.amount);refreshNative()end,blue)
+  button(a,'Equip Charm',aw+8,0,aw,36,function()app:wearCharm(row.key);refreshNative()end,blue)
+  local o,ow=line(1,34);button(o,'Open Charms',0,0,ow,34,function()openNative('Charm')end)
+  local n,nw=line(1,34);text(n,'Equip replaces the charm on the selected pet.',0,0,nw,34,11)
+ elseif kind=='UnitSkin'then
+  local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
+  local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
+  local a,aw=line(2,36)
+  button(a,'Add Skin',0,0,aw,36,function()commit();app:add('UnitSkin',row.key,opts.amount);refreshNative()end,blue)
+  button(a,'Equip Skin',aw+8,0,aw,36,function()
+   local result=app.localCall('Pet','fskin',row.key,row.def.char);assert(result.ok,result.msg);refreshNative()
+  end,blue)
+  local o,ow=line(1,34);button(o,'Open Cosmetics',0,0,ow,34,function()openCosmetics(row.def.char)end)
  elseif kind=='Gear'then
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
@@ -262,7 +277,7 @@ local function selection(parent,row)
   local toggle=button(p,pin.on and'Pin: ON'or'Pin: OFF',pw+8,19,pw,30,function()app:setStoragePin(kind,not pin.on,value.Text);render()end,pin.on and blue or nil);toggle.Name='StorageDisplayToggle'
   local t,tw=line(1,24);text(t,'Shown '..shown..'/'..cap..' · Actual '..actual,0,0,tw,24,10)
  end
- local group=kind=='PetSkin'and'Skin'or kind
+ local group=(kind=='PetSkin'or kind=='Charm')and'Charm'or kind=='UnitSkin'and'Skin'or kind
  local c,cw=line(2,34)
  local clear=button(c,'Clear this type',0,0,cw,34,function()app:clearType(group,row.key);render()end,Color3.fromRGB(130,47,70));clear.Name='ClearSelectedType'
  local all=button(c,'Clear ALL '..group,cw+8,0,cw,34,function()app:clearGroup(group);render()end,Color3.fromRGB(164,47,72));all.Name='ClearCategory'
@@ -405,7 +420,7 @@ function app:dupeSelection()
  return dupeGroup,nil,0
 end
 function app:selectDupe(group,key)
- assert(table.find({'Units','Pet','Gear','Item','Skin'},group),'Unknown Dupe group')
+ assert(table.find({'Units','Pet','Gear','Item','Charm','Skin'},group),'Unknown Dupe group')
  local found=false;for _,row in ipairs(self:dupeRows(group))do if row.key==key then found=true;break end end
  assert(found,'This type has no local copies')
  dupeGroup=group;dupeSelected[group]=key;category='Dupe';render()
@@ -417,7 +432,7 @@ function app:clearSelectedDupe()
  self:clearType(group,key);dupeSelected[group]=nil;render();return true
 end
 local function dupePage()
- local groups={'Units','Pet','Gear','Item','Skin'}
+ local groups={'Units','Pet','Gear','Item','Charm','Skin'}
  local step=(W+5)/#groups
  for i,group in ipairs(groups)do
   button(page,group,(i-1)*step,0,step-5,30,function()dupeGroup=group;render()end,dupeGroup==group and blue or surface)
@@ -432,7 +447,7 @@ local function dupePage()
  for i,row in ipairs(rows)do
   local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=chosen and chosen.key==row.key and Color3.fromRGB(58,41,101)or surface,Size=UDim2.new(1,-7,0,52)})
   round(item)
-  local kind=dupeGroup=='Skin'and(Pets.Skins[row.key]and'PetSkin'or'Item')or dupeGroup
+  local kind=dupeGroup=='Charm'and'Charm'or dupeGroup=='Skin'and'UnitSkin'or dupeGroup
   local ok,err=pcall(catalogIcon,item,kind,row.key,42,UDim2.fromOffset(4,5));if not ok then table.insert(app.errors,tostring(err))end
   text(item,row.name,54,0,W-139,52,12);text(item,'×'..row.n,W-80,0,65,52,13)
   local pick=make('TextButton',item,{Name='SelectRow',Text='',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=30,AutoButtonColor=false,Selectable=true})
@@ -462,28 +477,48 @@ local function shopPage()
  for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,104,step-5,28,function()app:openShop(key)end)end
  local filters={'All','Gem','Pass','Bundle'}
  for i,kind in ipairs(filters)do button(page,kind,(i-1)*(W+5)/4,140,(W-15)/4,28,function()shopFilter=kind;render()end,shopFilter==kind and blue or surface)end
- local tools=button(page,shopTools and'Back to products'or'Bot / Storage',0,178,W,30,function()shopTools=not shopTools;render()end,shopTools and blue or surface);tools.Name='ShopToolsToggle'
+ local tools=button(page,shopTools and'Back to products'or'Bot / Passes / VIP',0,178,W,30,function()shopTools=not shopTools;render()end,shopTools and blue or surface);tools.Name='ShopToolsToggle'
  if shopTools then
-  local toolsPage=make('ScrollingFrame',page,{Name='ShopTools',Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.fromOffset(0,244),ScrollBarThickness=4})
+  local toolsPage=make('ScrollingFrame',page,{Name='ShopTools',Active=true,ScrollingDirection=Enum.ScrollingDirection.Y,Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.fromOffset(0,244),ScrollBarThickness=4})
   local width=W-8;local half=(width-8)/2
   text(toolsPage,'Bot · shared with Trade',0,0,width,20,11)
   local target=box(toolsPage,settings.partner or'',0,25,width,32);target.Name='ShopBotUsername';target.PlaceholderText='@username'
   local join=button(toolsPage,'Bot join',0,65,half,32,function()app:spawnBot(target.Text);render()end,blue);join.Name='ShopBotJoin'
   local remove=button(toolsPage,'Remove bot',half+8,65,half,32,function()app:removeBot();render()end);remove.Name='ShopBotRemove'
   local status=text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11);status.Name='ShopBotStatus'
-  for i,entry in ipairs({{'Gear','bag','Bigger Bag'},{'Pet','petbag','Pet Storage'}})do
-   local shown,cap=app:storageValue(entry[1]);local enabled=Defs.HasPass(state,entry[2]);local y=137+(i-1)*50
-   local product;for _,row in ipairs(app:shopRows('Pass'))do if row.key==entry[2]then product=row;break end end
-   if product then app:shopIcon(toolsPage,product,36,UDim2.fromOffset(0,y))end
-   text(toolsPage,entry[3]..' · '..shown..'/'..cap,42,y,width-142,36,11)
-   local use=button(toolsPage,enabled and'ON · Reset'or'Use',width-92,y,92,36,function()app:setStorageUpgrade(entry[1],not enabled);render()end,enabled and blue or surface);use.Name='UseStorage_'..entry[1]
+  local y=137
+  button(toolsPage,'All passes ON',0,y,half,32,function()app:setAllGamePasses(true);render()end,blue).Name='AllPassesOn'
+  button(toolsPage,'All passes OFF',half+8,y,half,32,function()app:setAllGamePasses(false);render()end).Name='AllPassesOff'
+  y+=42
+  for _,product in ipairs(app:shopRows('Pass'))do
+   local enabled=Defs.HasPass(state,product.key)
+   app:shopIcon(toolsPage,product,36,UDim2.fromOffset(0,y))
+   local caption=product.name
+   if product.key=='bag'or product.key=='petbag'then
+    local shown,cap=app:storageValue(product.key=='bag'and'Gear'or'Pet');caption..=' · '..shown..'/'..cap
+   end
+   text(toolsPage,caption,42,y,width-134,36,11)
+   button(toolsPage,enabled and'ON'or'OFF',width-84,y,84,36,function()app:setGamePass(product.key,not enabled);render()end,enabled and blue or surface).Name='PassToggle_'..product.key
+   y+=46
   end
-  tell('Shop · Bot / Storage');return
+  text(toolsPage,'VIP · local display',0,y,width,24,12);y+=30
+  local current=settings.vipRank or(CrownTrack and CrownTrack.ActiveRank(state.crownXP,state.passOwn))or 0
+  local columns=5;local cellWidth=(width-24)/columns
+  for i,rank in ipairs(app.vipRanks)do
+   local x=((i-1)%columns)*(cellWidth+6);local top=y+math.floor((i-1)/columns)*42
+   button(toolsPage,tostring(i),x,top,cellWidth,34,function()app:setVIP(i);render()end,current==i and blue or surface).Name='VIPRank_'..i
+  end
+  y+=math.ceil(#app.vipRanks/columns)*42
+  text(toolsPage,current>0 and('VIP '..current..' · '..app.vipRanks[current].name)or'VIP OFF',0,y,width,24,12);y+=30
+  button(toolsPage,'Reset VIP',0,y,half,32,function()app:setVIP(0);render()end).Name='ResetVIP'
+  button(toolsPage,'Open VIP',half+8,y,half,32,function()app:openVIP()end,blue).Name='OpenVIP'
+  toolsPage.CanvasSize=UDim2.fromOffset(0,y+44)
+  tell('Shop · Bot / Passes / VIP');return
  end
  local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(app:shopRows(shopFilter))do
-  local storage=row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')
+  local storage=row.kind=='Pass'
   local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,storage and 122 or 86)})
   round(item)
   app:shopIcon(item,row,48,UDim2.fromOffset(8,18))
@@ -493,8 +528,8 @@ local function shopPage()
   button(item,'Gift',146+half,42,half,32,function()app:openGift(row.gift.key)end,blue)
   if storage then
    local active=Defs.HasPass(state,row.key)
-   local use=button(item,active and'Applied'or'Use storage upgrade',64,82,W-80,30,function()app:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true);render()end,active and surface or blue)
-   use.Name='UseStorageUpgrade';use.Interactable=not active
+   local use=button(item,active and'Pass: ON'or'Pass: OFF',64,82,W-80,30,function()app:setGamePass(row.key,not active);render()end,active and blue or surface)
+   use.Name='PassToggle_'..row.key
   end
  end
  tell('Shop · local preview')

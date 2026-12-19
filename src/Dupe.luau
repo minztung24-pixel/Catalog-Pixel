@@ -1,10 +1,10 @@
 local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
-local skinFields={fskin=true,fskinUn=true,skin=true,petSkinOn=true,petSkinHide=true}
+local skinFields={fskin=true,fskinUn=true,skin=true}
 local stackGroups={}
 for key in pairs(Pets.UnitStacks)do local d=Pets.UnitStacks[key];stackGroups[d.field]='Units'end
 for key,d in pairs(Pets.Stack)do
  if not stackGroups[d.field]then stackGroups[d.field]='Item'end
- if key:match('^psk_')or key:match('^fsk_')then stackGroups[d.field]='Skin'end
+ if key:match('^psk_')then stackGroups[d.field]='Charm'elseif key:match('^fsk_')then stackGroups[d.field]='Skin'end
 end
 for _,d in pairs(itemDefinitions)do if not stackGroups[d.field]then stackGroups[d.field]='Item'end end
 local function resetField(key)state[key]=copied(baseline[key])end
@@ -51,7 +51,7 @@ function app:dupeRows(group)
  return list,total
 end
 function app:clearGroup(group)
- assert(table.find({'Units','Pet','Gear','Item','Skin'},group),'Unknown Dupe group')
+ assert(table.find({'Units','Pet','Gear','Item','Charm','Skin'},group),'Unknown Dupe group')
  syncData();self.undoClear=copied(settings)
  localCall('Trade','cancel')
  if group=='Units'then
@@ -62,7 +62,8 @@ function app:clearGroup(group)
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
  elseif group=='Gear'then settings.teamGearPreset=false;resetField('gear');resetField('equip');settings.gearPresets={}
- elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
+ elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end
+ elseif group=='Charm'then resetField('petSkinOn');resetField('petSkinHide')end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
  save(true);if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
@@ -96,7 +97,7 @@ function app:clearType(group,key)
     for _,id in ipairs(preset.ids)do if not state.gear[id]then self:setGearPreset(hero,false);break end end
    end
   elseif self.petOverride then updatePetView()end
- elseif group=='Item'or group=='Skin'then
+ elseif group=='Item'or group=='Skin'or group=='Charm'then
   local d=itemDefinitions[key]or itemDefinitions['psk_'..key]
   if d then if d.subkey then restoreEntry(d.field,d.subkey)else resetField(d.field)end end
   local skinKey=key:gsub('^fsk_','')

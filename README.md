@@ -3,9 +3,14 @@
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.8.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.9.lua"))()
 ```
 
+- Shop > Bot / Passes / VIP includes individual ON/OFF switches for every current game pass, All passes ON/OFF, and saved VIP rank selection from 1 to 15. OFF restores genuinely owned passes; Reset VIP restores genuine XP/ownership. Open VIP shows the game's current crown track and benefit preview. These are local display settings, not server ownership or paid entitlements.
+- Items separates Pet, Charm, Gear, Item and fighter Skin. All 33 current charms use native charm icons rather than former pet-skin sprites; Dupe has separate Charm cleanup. Existing saved charm stacks and equipped selections migrate without renaming their native storage fields.
+- Cosmetic pet replacement hides the original pet root and its attached charm. Repeated pet/charm switches keep one replacement view. Native pet act events drive the replacement's native ability animation/effects; genuine pet identity and combat statistics stay unchanged.
+- Trade picker selections publish a fresh reactive view, so native Gear/Pet/Item buttons add visible offers. Ready automatically readies the local partner after two seconds; the existing completion countdown deducts outgoing copies exactly once.
+- Shop supports the current asynchronous product-info API and returns the boolean expected by native Gift confirmation. Native prices/VIP XP and Checking/Confirm/Sent states no longer fall through to a false shop-unavailable error.
 - More includes a saved Combat power field with Apply and Reset HUD. It pins the native wave-box number while game power and combat statistics keep their original sources.
 - Updated for the new Client.Screens structure, split Menus modules and reactive screen/data APIs. Bag and Heroes use the current native navigation; Team, Gear, Crests and Awaken destinations initialize before opening. Legacy flat module locations remain supported by the resolver.
 - Bot join renders active Friends colors, adds five percentage points to the genuine display and emits the game's native FRIEND BOOST toast alongside the @username join notice. Remove restores only the bot display.
@@ -63,3 +68,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. Add/Spawn and se
 [2.3.7 validation](validation-2.3.7.json) covers cold Bag/Gear and Heroes/Upgrade callbacks, repeated navigation, Upgrade tiles, combat-power display/persistence/reset and stat isolation, Friends colors/toast/removal, stable Buy artwork for 17 non-pass products, insufficient-wallet packages and live prompt comparison, wallet requoting and the existing regression suites.
 
 [2.3.8 validation](validation-2.3.8.json) covers cold startup on place version 912, current reactive screens and navigation, inventory icons, silent spawning, gear/stat isolation, pet skins, storage pins, bot boost and Gift rows, trade deductions, shop previews, save/reload, failed-start cleanup/retry and listener cleanup. Settings and backup files are restored after testing. The current menu session had no live battle pet, so pet display replacement used an isolated display fixture; a real reconnect was not forced. The loader cache is tied to the immutable client revision, so an earlier cached build cannot mask a compatibility fix.
+
+[2.3.9 validation](validation-2.3.9.json) covers actual native Trade picker callbacks, automatic readiness/deductions, all current charm icons and separate catalogs, single pet/charm replacement with native skill forwarding, repeated native navigation, Gift confirmation/completion, every pass toggle, native VIP tiers and isolated save/reload. All test settings writes stay in memory, with user main/backup files verified unchanged. Full/Mini controls were viewed in the live game.

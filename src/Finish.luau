@@ -12,14 +12,14 @@ function render()
  search.FocusLost:Connect(function()
   if search.Text~=query then query=search.Text;selected='';scrolls[category..':'..subtype]=Vector2.zero;render()end
  end)
- local types=category=='Units'and{'All','Div','Sec','Myth','Leg','Epic'}or{'Pet','Skin','Gear','Item'}
+ local types=category=='Units'and{'All','Div','Sec','Myth','Leg','Epic'}or{'Pet','Charm','Gear','Item','Skin'}
  local step=(W+5)/#types
  for i,name in ipairs(types)do
   button(page,name,(i-1)*step,42,step-5,28,function()
    rememberScroll()
-   if category=='Units'then rarity=({0,6,5,4,3,2})[i]else subtype=({'Pet','PetSkin','Gear','Item'})[i]end
+   if category=='Units'then rarity=({0,6,5,4,3,2})[i]else subtype=({'Pet','Charm','Gear','Item','UnitSkin'})[i]end
    selected='';render()
-  end,category~='Units'and subtype==({'Pet','PetSkin','Gear','Item'})[i]and blue or nil)
+  end,category~='Units'and subtype==({'Pet','Charm','Gear','Item','UnitSkin'})[i]and blue or nil)
  end
  local listH=layout=='Mini'and 156 or 196
  local list=make('ScrollingFrame',page,{Name='Catalog',Position=UDim2.fromOffset(0,80),Size=UDim2.fromOffset(W,listH),BackgroundTransparency=1,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ScrollBarThickness=4})
@@ -75,7 +75,7 @@ function app:close()
 end
 gui.Destroying:Connect(function()app:close()end)
 app.render=render;app.rows=rows;app.toggle=toggle
-app.navigate=function(cat,sub)rememberScroll();category=cat;subtype=sub or subtype;selected='';query='';rarity=0;render()end
+app.navigate=function(cat,sub)rememberScroll();category=cat;subtype=sub=='PetSkin'and'Charm'or sub or subtype;selected='';query='';rarity=0;render()end
 app.drawBag=function()openNative('Item')end
 for key,value in pairs(settings.hud or{})do pcall(app.applyHUD,app,key,value)end
 app:installRoutes()

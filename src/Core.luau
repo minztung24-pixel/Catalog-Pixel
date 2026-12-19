@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.8
+-- Catalog Pixel local catalog. v2.3.9
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -54,7 +54,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.8',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.9',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -113,7 +113,7 @@ for k,v in pairs(settings.removed or{})do
  elseif v==true then state[k]=nil end
 end
 for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','teamSlots'})do state[k]=state[k]or{}end
-local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin','passOwn','gems','paidGems','packs'}
+local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin','passOwn','crownXP','gems','paidGems','packs'}
 for _,def in pairs(Pets.Stack)do table.insert(tracked,def.field)end
 local function same(a,b)
  if type(a)~=type(b)then return false end
@@ -257,7 +257,7 @@ function app:add(kind,key,n)
    local temporary=Pets.Add(state,key,item.s,item.st,item.sh)
    local id='CP_PET_'..H:GenerateGUID(false);state.petBag[id]=state.petBag[temporary];state.petBag[temporary]=nil;table.insert(ids,id)
   end
- elseif kind=='PetSkin'then local def=assert(Pets.Stack['psk_'..key]);state[def.field]=(state[def.field]or 0)+n
+ elseif kind=='PetSkin'or kind=='Charm'then local def=assert(Pets.Stack['psk_'..key]);state[def.field]=(state[def.field]or 0)+n
  else local def=assert(Pets.Stack[key]);state[def.field]=(state[def.field]or 0)+n end
  save(true);tell('Added '..n..' '..key);return ids
 end

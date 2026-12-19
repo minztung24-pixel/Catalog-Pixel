@@ -75,7 +75,7 @@ local realMeta=require(RS.Shared.Meta)
 local displayMeta=table.clone(realMeta)
 local function statsData(d)
  local s=table.clone(d);local real=ctx.data()
- for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide'})do s[k]=real[k]end
+ for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide','passOwn','crownXP'})do s[k]=real[k]end
  return s
 end
 for _,name in ipairs({'FighterStats','TeamPower','TeamBonusOf','TeamBonuses','GearBonus'})do
@@ -261,7 +261,7 @@ openNative=function(kind,key)
   if RS.Client:FindFirstChild('HeroesNav')then initNative('CrestsUI')end
   initNative('TeamUI').Open()
  elseif kind=='Pet'then initNative('PetsUI').Open(key)
- elseif kind=='PetSkin'then initNative('PetsUI').Open(nil,nil,'skins')
+ elseif kind=='PetSkin'or kind=='Charm'then initNative('PetsUI').Open(nil,nil,'skins')
  elseif kind=='Gear'then initNative('Menus').OpenGear()
  else initNative('InventoryUI').Open(key)end
 end
@@ -374,15 +374,45 @@ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(fun
 end))
 app.cosmeticPet=function()return petView and petView.Current()end
 app.realPet=function()return livePet.Current()end
+local originalPetEvent=livePet.Event
+local petEventTarget=originalPetEvent
+local function forwardPetEvent(message)
+ if app.dead or not app.petOverride or type(message)~='table'then return originalPetEvent(message)end
+ if message.op=='set'then
+  local result=originalPetEvent(message);task.defer(updatePetView);return result
+ end
+ if message.op~='act'then return originalPetEvent(message)end
+ updatePetView()
+ local shown=petView and petView.Current()
+ if not shown or not shown.root.Parent then return originalPetEvent(message)end
+ local visual=copied(message)
+ visual.id=shown.id;visual.key=shown.key;visual.form=shown.form
+ local ok,err=pcall(petView.Event,visual)
+ if ok then app.metrics.petSkillEvents=(app.metrics.petSkillEvents or 0)+1
+ else table.insert(app.errors,'Pet skill display: '..tostring(err))end
+end
+if type(hookfunction)=='function'then
+ local ok,previous=pcall(hookfunction,petEventTarget,forwardPetEvent)
+ if ok and type(previous)=='function'then
+  originalPetEvent=previous
+  table.insert(app.restoreCallbacks,function()hookfunction(petEventTarget,previous)end)
+ end
+end
+if not table.isfrozen(livePet)then
+ livePet.Event=forwardPetEvent
+ table.insert(app.restoreCallbacks,function()if livePet.Event==forwardPetEvent then livePet.Event=petEventTarget end end)
+end
+table.insert(app.restoreCallbacks,restorePets)
+app.forwardPetEvent=forwardPetEvent
 local tradeEpoch=0
 local function finishIfReady()
  if not tradeState or not(tradeState.youReady and tradeState.themReady)then return end
  local session=tradeState;tradeEpoch+=1;local token=tradeEpoch
- session.countdown=3;native.Show(session)
+ session.countdown=3;native.Show(copied(session))
  task.delay(3,function()
   if app.dead or tradeState~=session or token~=tradeEpoch or not(session.youReady and session.themReady)then return end
   local ok,msg=applyTrade(session)
-  if not ok then session.youReady=false;session.themReady=false;session.countdown=nil;native.Show(session);tell(msg);return end
+  if not ok then session.youReady=false;session.themReady=false;session.countdown=nil;native.Show(copied(session));tell(msg);return end
   local got=copied(session.them)
   tradeState=nil;tradeEpoch+=1;app.lastTradeDone=true
   native.Event('done',{got=got})
@@ -390,13 +420,13 @@ local function finishIfReady()
 end
 local function refreshTrade()
  tradeEpoch+=1
- if tradeState then tradeState.countdown=nil;native.Show(tradeState);finishIfReady()end
+ if tradeState then tradeState.countdown=nil;native.Show(copied(tradeState));finishIfReady()end
 end
 function app:openTrade(name)
  self.lastTradeDone=false
  settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save(true)
  tradeState={partner=settings.partner~=''and settings.partner or'Local Bot',you=empty(),them=empty(),youReady=false,themReady=false}
- native.Show(tradeState);return tradeState
+ native.Show(copied(tradeState));return tradeState
 end
 function app:partnerReady()if tradeState then tradeState.themReady=not tradeState.themReady;refreshTrade()end end
 local function tradeCall(action,kind,id,count)
@@ -409,7 +439,15 @@ local function tradeCall(action,kind,id,count)
  if action=='ask'then app:inviteBot();return {ok=true}end
  if action=='cancel'then tradeState=nil;native.Event('closed',{msg='Local trade closed'});return {ok=true}end
  if not tradeState then return {ok=false,msg='Open a local trade first'}end
- if action=='ready'then tradeState.youReady=kind==true;refreshTrade();return {ok=true}end
+ if action=='ready'then
+  local session=tradeState;session.youReady=kind==true;refreshTrade()
+  if session.youReady and not session.themReady then
+   task.delay(2,function()
+    if not app.dead and tradeState==session and session.youReady then session.themReady=true;refreshTrade()end
+   end)
+  end
+  return {ok=true}
+ end
  if action=='add'or action=='remove'then
   local category=({gear='gear',pet='pets',char='chars',egg='eggs'})[kind]
   if not category then return {ok=false,msg='Unsupported offer type'}end

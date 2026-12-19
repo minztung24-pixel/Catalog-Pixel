@@ -22,12 +22,39 @@ for _,d in pairs(itemDefinitions)do if not table.find(tracked,d.field)then table
 app.itemDefinitions=itemDefinitions
 local originalAdd=app.add
 function app:add(kind,key,n)
+ if kind=='UnitSkin'then kind='Item';key='fsk_'..key end
  if kind~='Item'then return originalAdd(self,kind,key,n)end
  local d=assert(itemDefinitions[key],'Item is not in the native inventory catalog')
  n=amount(n or opts.amount)
  if d.subkey then state[d.field]=state[d.field]or{};state[d.field][d.subkey]=(state[d.field][d.subkey]or 0)+n
  else state[d.field]=(state[d.field]or 0)+n end
  save(true);tell('Added '..n..' '..d.name);return {}
+end
+local CrownTrack=RS.Shared:FindFirstChild('CrownTrack')and require(RS.Shared.CrownTrack)
+app.vipRanks=CrownTrack and CrownTrack.Ranks or{}
+function app:setGamePass(key,on)
+ assert(Defs.PassByKey[key],'Unknown game pass')
+ state.passOwn=state.passOwn or{}
+ state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
+ if key=='vip'and on~=true then state.crownXP=baseline.crownXP;settings.vipRank=nil end
+ save(true);refreshNative();return Defs.HasPass(state,key)
+end
+function app:setAllGamePasses(on)
+ self:batch(function()for _,row in ipairs(Defs.GamePasses)do self:setGamePass(row.key,on)end end)
+ return on==true
+end
+function app:openVIP()
+ self:openShop('passes');return initNative('ShopUI').OpenCrown()
+end
+function app:setVIP(rank)
+ assert(CrownTrack,'VIP ranks unavailable')
+ rank=math.clamp(math.floor(tonumber(rank)or 0),0,#CrownTrack.Ranks)
+ if rank==0 then
+  state.crownXP=baseline.crownXP;self:setGamePass('vip',false);settings.vipRank=nil
+ else
+  state.crownXP=CrownTrack.Ranks[rank].xp;self:setGamePass('vip',true);settings.vipRank=rank
+ end
+ save(true);refreshNative();return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})

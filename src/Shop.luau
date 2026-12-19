@@ -38,6 +38,7 @@ end
 local finished=Instance.new('BindableEvent');table.insert(app.restoreCallbacks,function()finished:Destroy()end)
 local fakeMarket={PromptProductPurchaseFinished=connectTracked(finished.Event)}
 function fakeMarket:GetProductInfo(id)return infoOf(id)end
+function fakeMarket:GetProductInfoAsync(id)return infoOf(id)end
 function fakeMarket:PromptGamePassPurchase(_,id)return app:purchase(id)end
 function fakeMarket:PromptProductPurchase(_,id)return app:purchase(id)end
 local botAdded,botRemoved=Instance.new('BindableEvent'),Instance.new('BindableEvent')
@@ -125,7 +126,7 @@ function app:onBotChanged(old,new)
  task.defer(function()if not app.dead then app:refreshGiftBot()end end)
 end
 purchaseProxy=table.clone(require(clientModule('Purchase')))
-purchaseProxy.Prompt=function(id)return app:purchase(id)end
+purchaseProxy.Prompt=function(id)return app:purchase(id)~=nil end
 purchaseProxy.RealProductId=function(id)return id end
 for key,value in pairs(purchaseProxy)do
  if type(value)=='table'and value.Changed then
@@ -291,9 +292,7 @@ function app:purchase(id)
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
   self.lastPurchase={id=id,key=row.key,gift=gift};save(true)
-  if not gift and row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')then
-   self:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true)
-  end
+  if not gift and row.kind=='Pass'then self:setGamePass(row.key,true)end
   if not gift and row.kind=='Gem'then
    state.packs=state.packs or{}
    local key=tostring(row.id);local purchases=tonumber(state.packs[key])or 0

@@ -115,4 +115,5 @@ function app:wearPetSkin(key,id)
  id=id or state.petId;assert(id,'Equip or select a pet first')
  local result=localCall('Pet','skin',key,id);assert(result.ok,result.msg);return result
 end
+app.addCharm=app.addPetSkin;app.wearCharm=app.wearPetSkin
 app.openCosmetics=openCosmetics
