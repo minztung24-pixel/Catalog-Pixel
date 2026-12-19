@@ -40,8 +40,13 @@ function app:storageValue(kind)
  return shown,capacity,count
 end
 local paintingStorage=false
+local function storageText(node)return node.Text:gsub('<[^>]*>','')end
 local function paintStorage(node,kind)
  if paintingStorage or not node.Parent then return end
+ local current=storageText(node)
+ -- PetBar is reused by the index/egg view. Never replace COLLECTED / EGGS OPENED.
+ if kind=='Pet'and not current:match('^PET STORAGE%s+%d')then return end
+ if kind=='Gear'and not current:match('^BAG%s+%d+%s*/')then return end
  paintingStorage=true
  local shown,cap=app:storageValue(kind)
  if kind=='Pet'then
@@ -56,7 +61,12 @@ local function paintStorage(node,kind)
 end
 local function watchStorage(node)
  if not node:IsA('TextLabel')or storageHeaders[node]then return end
- local kind=node.Text:match('^PET STORAGE%s+%d')and'Pet'or node.Text:match('^BAG%s+%d+%s*/')and'Gear'
+ local value=storageText(node)
+ local kind=value:match('^PET STORAGE%s+%d')and'Pet'or value:match('^BAG%s+%d+%s*/')and'Gear'
+ -- These native headers are initially empty when their windows are built lazily.
+ if not kind and node.Name=='PetBar'then kind='Pet'end
+ local gear=nativeHud:FindFirstChild('Gear')
+ if not kind and gear and node:IsDescendantOf(gear)and node.Position==UDim2.fromOffset(34,50)then kind='Gear'end
  if not kind then return end
  storageHeaders[node]=kind
  for _,property in ipairs({'Text','TextColor3'})do
@@ -78,6 +88,7 @@ table.insert(app.connections,nativeHud.DescendantAdded:Connect(function(node)
   for _,label in ipairs(pending)do if label.Parent then watchStorage(label)end end
  end)
 end))
+for _,node in ipairs(nativeHud:GetDescendants())do watchStorage(node)end
 function app:setStoragePin(kind,on,value)
  local _,cap=self:storageValue(kind)
  local pin=settings.storagePins[kind]or{value=math.min(89,cap)}
@@ -87,12 +98,17 @@ function app:setStoragePin(kind,on,value)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
-function app:setGearPreset(hero,on)
+local function changeGearPreset(hero,on)
  assert(state.owned[hero]~=nil,'Choose a hero you own')
  settings.gearPresets=settings.gearPresets or{}
  local prior=settings.gearPresets[hero]
  if on then
-  if prior then return true end
+  if prior then
+   local valid=state.equip[hero]and state.equip[hero][1]==prior.ids[1]and state.equip[hero][2]==prior.ids[2]
+   for _,id in ipairs(prior.ids)do valid=valid and state.gear[id]~=nil end
+   if valid then return false end
+   state.equip[hero]=copied(prior.previous);settings.gearPresets[hero]=nil;prior=nil
+  end
   local ids={}
   for _,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do
    local found
@@ -108,5 +124,44 @@ function app:setGearPreset(hero,on)
   for i,id in pairs(state.equip[hero])do if id~=''and not state.gear[id]then state.equip[hero][i]=''end end
   settings.gearPresets[hero]=nil
  end
- save();refreshNative();return on==true
+ return true
 end
+function app:setGearPreset(hero,on)
+ local changed=settings.teamGearPreset==true
+ if changed then self:releaseTeamGearPreset()end
+ changed=changeGearPreset(hero,on)or changed
+ if changed then save();refreshNative()end
+ return on==true
+end
+function app:releaseTeamGearPreset()
+ settings.teamGearPreset=false
+ local changed=false
+ for hero,prior in pairs(settings.gearPresets or{})do
+  -- A removed local hero can still have a saved display preset to restore.
+  if state.owned[hero]~=nil then changed=changeGearPreset(hero,false)or changed
+  else state.equip[hero]=nil;settings.gearPresets[hero]=nil;changed=true end
+ end
+ return changed
+end
+function app:reconcileGearTeam()
+ if not settings.teamGearPreset then return false end
+ local active={}
+ for i,key in ipairs(state.team or{})do if i<=4 and state.owned[key]~=nil then active[key]=true end end
+ local changed=false
+ for hero in pairs(settings.gearPresets or{})do
+  if not active[hero]then
+   if state.owned[hero]~=nil then changed=changeGearPreset(hero,false)or changed
+   else state.equip[hero]=nil;settings.gearPresets[hero]=nil;changed=true end
+  end
+ end
+ for hero in pairs(active)do changed=changeGearPreset(hero,true)or changed end
+ return changed
+end
+function app:setTeamGearPreset(on)
+ settings.teamGearPreset=on==true
+ if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
+ save();refreshNative();return settings.teamGearPreset
+end
+if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
+app.beforeSave=function()app:reconcileGearTeam()end
+if app:reconcileGearTeam()then save()end

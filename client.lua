@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.3.0
+-- Anime Pixel Legends local catalog. v2.3.1
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.1',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -102,6 +102,7 @@ end
 local batching=0
 local function save()
  if batching>0 then return end
+ if app.beforeSave and not app.dead then app.beforeSave()end
  settings.patch={};settings.removed={}
  for _,k in ipairs(tracked)do
   local v,b=state[k],baseline[k]
@@ -131,6 +132,7 @@ local function syncData()
  end
  table.clear(state);for k,v in pairs(merged)do state[k]=v end
  for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','fskin','fskinUn'})do state[k]=state[k]or{}end
+ if app.reconcileGearTeam and app:reconcileGearTeam()then save()end
 end
 local status
 local function tell(s)if status then status.Text=tostring(s)end end
@@ -1262,8 +1264,13 @@ function app:storageValue(kind)
  return shown,capacity,count
 end
 local paintingStorage=false
+local function storageText(node)return node.Text:gsub('<[^>]*>','')end
 local function paintStorage(node,kind)
  if paintingStorage or not node.Parent then return end
+ local current=storageText(node)
+ -- PetBar is reused by the index/egg view. Never replace COLLECTED / EGGS OPENED.
+ if kind=='Pet'and not current:match('^PET STORAGE%s+%d')then return end
+ if kind=='Gear'and not current:match('^BAG%s+%d+%s*/')then return end
  paintingStorage=true
  local shown,cap=app:storageValue(kind)
  if kind=='Pet'then
@@ -1278,7 +1285,12 @@ local function paintStorage(node,kind)
 end
 local function watchStorage(node)
  if not node:IsA('TextLabel')or storageHeaders[node]then return end
- local kind=node.Text:match('^PET STORAGE%s+%d')and'Pet'or node.Text:match('^BAG%s+%d+%s*/')and'Gear'
+ local value=storageText(node)
+ local kind=value:match('^PET STORAGE%s+%d')and'Pet'or value:match('^BAG%s+%d+%s*/')and'Gear'
+ -- These native headers are initially empty when their windows are built lazily.
+ if not kind and node.Name=='PetBar'then kind='Pet'end
+ local gear=nativeHud:FindFirstChild('Gear')
+ if not kind and gear and node:IsDescendantOf(gear)and node.Position==UDim2.fromOffset(34,50)then kind='Gear'end
  if not kind then return end
  storageHeaders[node]=kind
  for _,property in ipairs({'Text','TextColor3'})do
@@ -1300,6 +1312,7 @@ table.insert(app.connections,nativeHud.DescendantAdded:Connect(function(node)
   for _,label in ipairs(pending)do if label.Parent then watchStorage(label)end end
  end)
 end))
+for _,node in ipairs(nativeHud:GetDescendants())do watchStorage(node)end
 function app:setStoragePin(kind,on,value)
  local _,cap=self:storageValue(kind)
  local pin=settings.storagePins[kind]or{value=math.min(89,cap)}
@@ -1309,12 +1322,17 @@ function app:setStoragePin(kind,on,value)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
-function app:setGearPreset(hero,on)
+local function changeGearPreset(hero,on)
  assert(state.owned[hero]~=nil,'Choose a hero you own')
  settings.gearPresets=settings.gearPresets or{}
  local prior=settings.gearPresets[hero]
  if on then
-  if prior then return true end
+  if prior then
+   local valid=state.equip[hero]and state.equip[hero][1]==prior.ids[1]and state.equip[hero][2]==prior.ids[2]
+   for _,id in ipairs(prior.ids)do valid=valid and state.gear[id]~=nil end
+   if valid then return false end
+   state.equip[hero]=copied(prior.previous);settings.gearPresets[hero]=nil;prior=nil
+  end
   local ids={}
   for _,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do
    local found
@@ -1330,8 +1348,47 @@ function app:setGearPreset(hero,on)
   for i,id in pairs(state.equip[hero])do if id~=''and not state.gear[id]then state.equip[hero][i]=''end end
   settings.gearPresets[hero]=nil
  end
- save();refreshNative();return on==true
+ return true
 end
+function app:setGearPreset(hero,on)
+ local changed=settings.teamGearPreset==true
+ if changed then self:releaseTeamGearPreset()end
+ changed=changeGearPreset(hero,on)or changed
+ if changed then save();refreshNative()end
+ return on==true
+end
+function app:releaseTeamGearPreset()
+ settings.teamGearPreset=false
+ local changed=false
+ for hero,prior in pairs(settings.gearPresets or{})do
+  -- A removed local hero can still have a saved display preset to restore.
+  if state.owned[hero]~=nil then changed=changeGearPreset(hero,false)or changed
+  else state.equip[hero]=nil;settings.gearPresets[hero]=nil;changed=true end
+ end
+ return changed
+end
+function app:reconcileGearTeam()
+ if not settings.teamGearPreset then return false end
+ local active={}
+ for i,key in ipairs(state.team or{})do if i<=4 and state.owned[key]~=nil then active[key]=true end end
+ local changed=false
+ for hero in pairs(settings.gearPresets or{})do
+  if not active[hero]then
+   if state.owned[hero]~=nil then changed=changeGearPreset(hero,false)or changed
+   else state.equip[hero]=nil;settings.gearPresets[hero]=nil;changed=true end
+  end
+ end
+ for hero in pairs(active)do changed=changeGearPreset(hero,true)or changed end
+ return changed
+end
+function app:setTeamGearPreset(on)
+ settings.teamGearPreset=on==true
+ if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
+ save();refreshNative();return settings.teamGearPreset
+end
+if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
+app.beforeSave=function()app:reconcileGearTeam()end
+if app:reconcileGearTeam()then save()end
 
 local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
 local skinFields={fskin=true,fskinUn=true,skin=true,petSkinOn=true,petSkinHide=true}
@@ -1396,7 +1453,7 @@ function app:clearGroup(group)
  elseif group=='Pet'then
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
- elseif group=='Gear'then resetField('gear');resetField('equip');settings.gearPresets={}
+ elseif group=='Gear'then settings.teamGearPreset=false;resetField('gear');resetField('equip');settings.gearPresets={}
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
@@ -1421,6 +1478,7 @@ function app:clearType(group,key)
    for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
   end
  elseif group=='Pet'or group=='Gear'then
+  if group=='Gear'and settings.teamGearPreset and(key=='eq_sb_cannon'or key=='eq_wb_carapace')then self:releaseTeamGearPreset()end
   local field=group=='Pet'and'petBag'or'gear'
   for id,item in pairs(state[field])do
    if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
@@ -1446,7 +1504,7 @@ function app:clearType(group,key)
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets)
+ local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
@@ -1464,7 +1522,10 @@ applyTrade=function(session)
   local d=Pets.Stack[item.k]
   if not d or item.n<1 or item.n>Pets.Eggs(state,item.k)then return false,'Item quantity changed'end
  end
- for _,item in ipairs(session.you.gear)do detachItem('gear',item.id)end
+ for _,item in ipairs(session.you.gear)do
+  for _,preset in pairs(settings.gearPresets or{})do if table.find(preset.ids,item.id)then app:releaseTeamGearPreset();break end end
+  detachItem('gear',item.id)
+ end
  for _,item in ipairs(session.you.pets)do detachItem('pet',item.id)end
  for _,item in ipairs(session.you.eggs)do local d=Pets.Stack[item.k];state[d.field]-=item.n end
  for _,kind in ipairs({'gear','pets'})do
@@ -1538,7 +1599,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.0',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.1',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1667,16 +1728,14 @@ local function selection(parent,row)
   local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
-  local h,hw=line(1,32)
-  local heroes={};for key in pairs(state.owned)do table.insert(heroes,key)end;table.sort(heroes)
-  opts.presetHero=state.owned[opts.presetHero]~=nil and opts.presetHero or state.team[1]or heroes[1]
-  if opts.presetHero then
-   cycle(h,'Hero',heroes,function()return opts.presetHero end,function(v)opts.presetHero=v;task.defer(render)end,0,hw)
-   local e,ew=line(2,34)
-   local on=settings.gearPresets and settings.gearPresets[opts.presetHero]~=nil
-   local equip=button(e,on and'Equip: ON'or'Equip: OFF',0,0,ew,34,function()app:setGearPreset(opts.presetHero,not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
-   button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
-  end
+  local h,hw=line(1,24)
+  local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
+  text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
+  local e,ew=line(2,34)
+  local on=settings.teamGearPreset==true
+  local equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()app:setTeamGearPreset(not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
+  equip.Interactable=on or teamCount>0
+  button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
   local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
@@ -1780,6 +1839,24 @@ local function tradePage()
 end
 
 local dupeGroup='Units'
+local dupeSelected={}
+function app:dupeSelection()
+ local key=dupeSelected[dupeGroup]
+ for _,row in ipairs(self:dupeRows(dupeGroup))do if row.key==key then return dupeGroup,key,row.n end end
+ return dupeGroup,nil,0
+end
+function app:selectDupe(group,key)
+ assert(table.find({'Units','Pet','Gear','Item','Skin'},group),'Unknown Dupe group')
+ local found=false;for _,row in ipairs(self:dupeRows(group))do if row.key==key then found=true;break end end
+ assert(found,'This type has no local copies')
+ dupeGroup=group;dupeSelected[group]=key;category='Dupe';render()
+ return self:dupeSelection()
+end
+function app:clearSelectedDupe()
+ local group,key=self:dupeSelection()
+ if not key then return false end
+ self:clearType(group,key);dupeSelected[group]=nil;render();return true
+end
 local function dupePage()
  local groups={'Units','Pet','Gear','Item','Skin'}
  local step=(W+5)/#groups
@@ -1787,20 +1864,27 @@ local function dupePage()
   button(page,group,(i-1)*step,0,step-5,30,function()dupeGroup=group;render()end,dupeGroup==group and blue or surface)
  end
  local rows,total=app:dupeRows(dupeGroup)
+ local chosen
+ for _,row in ipairs(rows)do if row.key==dupeSelected[dupeGroup]then chosen=row;break end end
+ if not chosen then dupeSelected[dupeGroup]=nil end
  text(page,total..' local copies · '..#rows..' kinds',0,40,W,24,13)
- local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-300),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-370),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(rows)do
-  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,52)})
+  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=chosen and chosen.key==row.key and Color3.fromRGB(58,41,101)or surface,Size=UDim2.new(1,-7,0,52)})
   round(item)
   local kind=dupeGroup=='Skin'and(Pets.Skins[row.key]and'PetSkin'or'Item')or dupeGroup
   local ok,err=pcall(catalogIcon,item,kind,row.key,42,UDim2.fromOffset(4,5));if not ok then table.insert(app.errors,tostring(err))end
   text(item,row.name,54,0,W-139,52,12);text(item,'×'..row.n,W-80,0,65,52,13)
+  local pick=make('TextButton',item,{Name='SelectRow',Text='',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=30,AutoButtonColor=false,Selectable=true})
+  pick.Activated:Connect(function()app:selectDupe(dupeGroup,row.key)end)
  end
  if #rows==0 then text(list,'No local copies in this group',8,0,W-20,40,12)end
- local y=panelH-214
- button(page,'Clear ALL '..dupeGroup,0,y,W,36,function()app:clearGroup(dupeGroup);render()end,Color3.fromRGB(164,47,72))
- button(page,'Undo last clear',0,y+44,W,30,function()app:undoClearGroup();render()end)
+ local y=panelH-254
+ local selectedText=text(page,chosen and(chosen.name..' ×'..chosen.n)or'Select a row to clear that type',0,y-28,W,24,12);selectedText.Name='DupeSelectedSummary'
+ local clear=button(page,'Clear selected',0,y,W,34,function()app:clearSelectedDupe()end,chosen and Color3.fromRGB(164,47,72)or surface);clear.Name='ClearDupeSelected';clear.Interactable=chosen~=nil
+ button(page,'Clear ALL '..dupeGroup,0,y+42,W,36,function()app:clearGroup(dupeGroup);dupeSelected[dupeGroup]=nil;render()end,Color3.fromRGB(164,47,72))
+ button(page,'Undo last clear',0,y+86,W,30,function()app:undoClearGroup();render()end)
  tell('Dupe · '..dupeGroup..' · '..total)
 end
 function app:refreshDupePage()if category=='Dupe'and panel.Visible then render()end end

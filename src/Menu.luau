@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.0',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.1',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -190,16 +190,14 @@ local function selection(parent,row)
   local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
-  local h,hw=line(1,32)
-  local heroes={};for key in pairs(state.owned)do table.insert(heroes,key)end;table.sort(heroes)
-  opts.presetHero=state.owned[opts.presetHero]~=nil and opts.presetHero or state.team[1]or heroes[1]
-  if opts.presetHero then
-   cycle(h,'Hero',heroes,function()return opts.presetHero end,function(v)opts.presetHero=v;task.defer(render)end,0,hw)
-   local e,ew=line(2,34)
-   local on=settings.gearPresets and settings.gearPresets[opts.presetHero]~=nil
-   local equip=button(e,on and'Equip: ON'or'Equip: OFF',0,0,ew,34,function()app:setGearPreset(opts.presetHero,not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
-   button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
-  end
+  local h,hw=line(1,24)
+  local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
+  text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
+  local e,ew=line(2,34)
+  local on=settings.teamGearPreset==true
+  local equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()app:setTeamGearPreset(not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
+  equip.Interactable=on or teamCount>0
+  button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
   local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
@@ -303,6 +301,24 @@ local function tradePage()
 end
 
 local dupeGroup='Units'
+local dupeSelected={}
+function app:dupeSelection()
+ local key=dupeSelected[dupeGroup]
+ for _,row in ipairs(self:dupeRows(dupeGroup))do if row.key==key then return dupeGroup,key,row.n end end
+ return dupeGroup,nil,0
+end
+function app:selectDupe(group,key)
+ assert(table.find({'Units','Pet','Gear','Item','Skin'},group),'Unknown Dupe group')
+ local found=false;for _,row in ipairs(self:dupeRows(group))do if row.key==key then found=true;break end end
+ assert(found,'This type has no local copies')
+ dupeGroup=group;dupeSelected[group]=key;category='Dupe';render()
+ return self:dupeSelection()
+end
+function app:clearSelectedDupe()
+ local group,key=self:dupeSelection()
+ if not key then return false end
+ self:clearType(group,key);dupeSelected[group]=nil;render();return true
+end
 local function dupePage()
  local groups={'Units','Pet','Gear','Item','Skin'}
  local step=(W+5)/#groups
@@ -310,20 +326,27 @@ local function dupePage()
   button(page,group,(i-1)*step,0,step-5,30,function()dupeGroup=group;render()end,dupeGroup==group and blue or surface)
  end
  local rows,total=app:dupeRows(dupeGroup)
+ local chosen
+ for _,row in ipairs(rows)do if row.key==dupeSelected[dupeGroup]then chosen=row;break end end
+ if not chosen then dupeSelected[dupeGroup]=nil end
  text(page,total..' local copies · '..#rows..' kinds',0,40,W,24,13)
- local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-300),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-370),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(rows)do
-  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,52)})
+  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=chosen and chosen.key==row.key and Color3.fromRGB(58,41,101)or surface,Size=UDim2.new(1,-7,0,52)})
   round(item)
   local kind=dupeGroup=='Skin'and(Pets.Skins[row.key]and'PetSkin'or'Item')or dupeGroup
   local ok,err=pcall(catalogIcon,item,kind,row.key,42,UDim2.fromOffset(4,5));if not ok then table.insert(app.errors,tostring(err))end
   text(item,row.name,54,0,W-139,52,12);text(item,'×'..row.n,W-80,0,65,52,13)
+  local pick=make('TextButton',item,{Name='SelectRow',Text='',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=30,AutoButtonColor=false,Selectable=true})
+  pick.Activated:Connect(function()app:selectDupe(dupeGroup,row.key)end)
  end
  if #rows==0 then text(list,'No local copies in this group',8,0,W-20,40,12)end
- local y=panelH-214
- button(page,'Clear ALL '..dupeGroup,0,y,W,36,function()app:clearGroup(dupeGroup);render()end,Color3.fromRGB(164,47,72))
- button(page,'Undo last clear',0,y+44,W,30,function()app:undoClearGroup();render()end)
+ local y=panelH-254
+ local selectedText=text(page,chosen and(chosen.name..' ×'..chosen.n)or'Select a row to clear that type',0,y-28,W,24,12);selectedText.Name='DupeSelectedSummary'
+ local clear=button(page,'Clear selected',0,y,W,34,function()app:clearSelectedDupe()end,chosen and Color3.fromRGB(164,47,72)or surface);clear.Name='ClearDupeSelected';clear.Interactable=chosen~=nil
+ button(page,'Clear ALL '..dupeGroup,0,y+42,W,36,function()app:clearGroup(dupeGroup);dupeSelected[dupeGroup]=nil;render()end,Color3.fromRGB(164,47,72))
+ button(page,'Undo last clear',0,y+86,W,30,function()app:undoClearGroup();render()end)
  tell('Dupe · '..dupeGroup..' · '..total)
 end
 function app:refreshDupePage()if category=='Dupe'and panel.Visible then render()end end

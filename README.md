@@ -1,15 +1,15 @@
 # Catalog Pixel
 
-Version 2.3.0 for Anime Pixel Legends.
+Version 2.3.1 for Anime Pixel Legends.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.3.0.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.3.1.lua"))()
 ```
 
 - Purple Full/Mini panel, draggable header and CP logo, P to toggle. Catalog pages contain at most 16 cards to reduce active UI effects.
-- Dupe rows show native icons and local quantities. Every selection has Clear this type, Clear ALL for its group, and Undo. Clearing one unit/pet/gear type retains the other types and restores affected display slots. Genuine server inventory is preserved.
-- Pet and Gear have independent storage display pins. ON clamps the chosen numerator to the native capacity and keeps that value while additions continue. Header colors and FULL warnings follow the pinned count. OFF restores the actual count, including overflow. This never removes inventory or limits spawning.
-- Gear offers a hero selector and Equip ON/OFF for the +10 X-grade Golden Dragon Cannon and Abyssal Carapace pair. ON replaces both display slots; OFF restores the prior slots. Existing local copies are reused when available. Open Heroes is available beside this switch, and Gear-to-Heroes navigation is covered by runtime checks.
+- Dupe rows show native icons and local quantities. Click a row, then Clear selected to remove only that type (for example, all 106 local Abyssal Carapaces). The selected name and count are shown above the button. Clear ALL still clears the whole category; Undo restores the last clear. Genuine server inventory is preserved.
+- Pet and Gear have independent storage display pins. ON clamps the chosen numerator to native capacity while additions continue. Header colors and FULL warnings follow the pinned count. OFF restores the actual count, including overflow. Headers are now registered even when initially empty, fixing pins that failed after opening Heroes before Gear. Pet index/egg captions are left alone. Observers only watch the relevant headers, with no per-frame UI scan.
+- Gear has Equip team ON/OFF for the +10 X-grade Golden Dragon Cannon and Abyssal Carapace pair. ON replaces both display slots for the current four heroes only, using separate gear copies. Team changes restore outgoing heroes and equip incoming heroes. OFF restores prior slots. Free local copies are reused; saved individual presets migrate to the team switch. Combat statistics retain their genuine sources. Clearing or trading a managed preset item disables the switch so removed copies do not reappear.
 - Item uses native Inventory definitions for resources, all three XP scroll sizes and shop vouchers as well as stack items. Unit stack entries stay under Units. Catalog icons do not have a sample ×1 badge. Current runtime definitions yield 45 non-unit item entries, including the newly exposed resources.
 - Successful local trades now remove the exact outgoing gear, pets and item quantities, add incoming copies, clear affected display equipment and save the result. Validation happens before any change, and cancellation does not transfer items.
 - Hero grade caps at +5. Extra Heroes copies cannot leave Apply +1 visible at the cap. Bag copies remain distinct from Heroes copies. Spawn supports levels 1–80.
@@ -33,3 +33,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. X restores route
 [2.2.2 focused validation](validation-2.2.2.json) covers checkout sizing and typography, Plus pricing/expansion and amount alignment, Gift stage order, cancellation and insufficient balance. The checkout is reconstructed locally from the supplied reference and the live Roblox prompt; it is not a real CoreGui purchase or subscription.
 
 [2.3.0 validation](validation-2.3.0.json) records focused and regression checks. Native checkout was viewed live at the same resolution for comparison; its protected CoreGui descendants do not expose all layout properties, so this does not claim a pixel-exact CoreGui implementation. Hover callbacks are checked programmatically. All test changes to saved settings are restored afterward.
+
+[2.3.1 validation](validation-2.3.1.json) covers the delayed empty-header case in both Gear and Pet, overflow colors and OFF behavior, exactly four equipped heroes, team changes, stat isolation, click-to-select Dupe cleanup of 106 copies, all cleanup categories, persistence and regression checks. Test settings are restored afterward.

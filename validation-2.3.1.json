@@ -1,0 +1,168 @@
+{
+  "version": "2.3.1",
+  "validatedAt": "2026-12-19T02:53:41.921860+00:00",
+  "clientSha256": "2c5d1f45e1f34efaa26a2df1117983c39801b6b03b5bbac82dad47a48cc00e87",
+  "clientBytes": 123969,
+  "focused": {
+    "Changing team restores outgoing hero and equips incoming hero": {
+      "ok": true,
+      "result": "true"
+    },
+    "Equip OFF restores previous slots for all four heroes": {
+      "ok": true,
+      "result": "true"
+    },
+    "Cold-created Gear header pins on first open after idle": {
+      "ok": true,
+      "result": "127"
+    },
+    "Cold-created Pet header pins; index remains native": {
+      "ok": true,
+      "result": "117"
+    },
+    "Equip ON replaces both slots for exactly four current heroes": {
+      "ok": true,
+      "result": "4"
+    },
+    "Clearing a team preset row disables preset without recreating copies": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pins and four-hero preset survive reload; owned listeners disconnect": {
+      "ok": true,
+      "result": "true"
+    },
+    "Selected row cleanup also works in Pet, Units, Item and Skin": {
+      "ok": true,
+      "result": "true"
+    },
+    "Dupe row click exposes Clear selected; exact 106 copies removed": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pin clamps and FULL colors follow shown count; OFF restores overflow": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "regression": {
+    "Every Shop entry has a native Gift selector": {
+      "ok": true,
+      "result": "24"
+    },
+    "Trade removes outgoing copies and receives incoming items once": {
+      "ok": true,
+      "result": "true"
+    },
+    "All catalogs": {
+      "ok": true,
+      "result": "true"
+    },
+    "Previously captured Bag callback": {
+      "ok": true,
+      "result": "true"
+    },
+    "Persistence and hooks restore": {
+      "ok": true,
+      "result": "true"
+    },
+    "Full and Mini": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bot no level and friend boost": {
+      "ok": true,
+      "result": "true"
+    },
+    "Close disconnects owned listeners": {
+      "ok": true,
+      "result": "0"
+    },
+    "Heroes level and skin": {
+      "ok": true,
+      "result": "true"
+    },
+    "Equip retains spawned pets": {
+      "ok": true,
+      "result": "14"
+    },
+    "Native Gift recipient completes locally": {
+      "ok": true,
+      "result": "true"
+    },
+    "Inventory via game shortcut": {
+      "ok": true,
+      "result": "true"
+    },
+    "Performance avoids hidden refreshes and batches writes": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native Shop Gift all products and checkout": {
+      "ok": true,
+      "result": "24"
+    },
+    "Dupe clear groups restore real items and undo": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet icons have no grade": {
+      "ok": true,
+      "result": "16"
+    },
+    "Pet replaces appearance and keeps combat source": {
+      "ok": true,
+      "result": "true"
+    },
+    "Skin survives native form rebuild": {
+      "ok": true,
+      "result": "true"
+    },
+    "Unit +5 cap hides Apply": {
+      "ok": true,
+      "result": "true"
+    },
+    "Game Pets shortcut": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bot auto ready and completion": {
+      "ok": true,
+      "result": "true"
+    },
+    "Archived toast without live template": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet skins wear vanity and remove": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gear appearance keeps stats": {
+      "ok": true,
+      "result": "true"
+    },
+    "Silent add": {
+      "ok": true,
+      "result": "3"
+    },
+    "Unit Skin OFF and ON": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "performance": {
+    "catalogPageSize": 16,
+    "hiddenWindowRefreshes": 0,
+    "batchWrites": 1,
+    "batchAdds": 100
+  },
+  "restoredTestSettings": true,
+  "errors": [],
+  "limitations": [
+    "Local display simulation; no real ownership, payment, gift or trade.",
+    "Checkout visually compared to live native prompt; protected CoreGui properties are not fully inspectable.",
+    "Hover callbacks checked programmatically; native pointer hover sampling is limited.",
+    "Gear/Heroes routes passed runtime checks; the reported native sidebar failure was not reproduced."
+  ]
+}

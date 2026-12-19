@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.3.0
+-- Anime Pixel Legends local catalog. v2.3.1
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.1',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -102,6 +102,7 @@ end
 local batching=0
 local function save()
  if batching>0 then return end
+ if app.beforeSave and not app.dead then app.beforeSave()end
  settings.patch={};settings.removed={}
  for _,k in ipairs(tracked)do
   local v,b=state[k],baseline[k]
@@ -131,6 +132,7 @@ local function syncData()
  end
  table.clear(state);for k,v in pairs(merged)do state[k]=v end
  for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','fskin','fskinUn'})do state[k]=state[k]or{}end
+ if app.reconcileGearTeam and app:reconcileGearTeam()then save()end
 end
 local status
 local function tell(s)if status then status.Text=tostring(s)end end

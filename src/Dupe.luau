@@ -61,7 +61,7 @@ function app:clearGroup(group)
  elseif group=='Pet'then
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
- elseif group=='Gear'then resetField('gear');resetField('equip');settings.gearPresets={}
+ elseif group=='Gear'then settings.teamGearPreset=false;resetField('gear');resetField('equip');settings.gearPresets={}
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
@@ -86,6 +86,7 @@ function app:clearType(group,key)
    for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
   end
  elseif group=='Pet'or group=='Gear'then
+  if group=='Gear'and settings.teamGearPreset and(key=='eq_sb_cannon'or key=='eq_wb_carapace')then self:releaseTeamGearPreset()end
   local field=group=='Pet'and'petBag'or'gear'
   for id,item in pairs(state[field])do
    if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
@@ -111,7 +112,7 @@ function app:clearType(group,key)
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets)
+ local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
@@ -129,7 +130,10 @@ applyTrade=function(session)
   local d=Pets.Stack[item.k]
   if not d or item.n<1 or item.n>Pets.Eggs(state,item.k)then return false,'Item quantity changed'end
  end
- for _,item in ipairs(session.you.gear)do detachItem('gear',item.id)end
+ for _,item in ipairs(session.you.gear)do
+  for _,preset in pairs(settings.gearPresets or{})do if table.find(preset.ids,item.id)then app:releaseTeamGearPreset();break end end
+  detachItem('gear',item.id)
+ end
  for _,item in ipairs(session.you.pets)do detachItem('pet',item.id)end
  for _,item in ipairs(session.you.eggs)do local d=Pets.Stack[item.k];state[d.field]-=item.n end
  for _,kind in ipairs({'gear','pets'})do
