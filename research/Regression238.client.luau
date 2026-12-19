@@ -1,4 +1,5 @@
 local E=getgenv();assert(not E.CatalogPixelTesting);E.CatalogPixelTesting=true
+E.CatalogPixelTestThread=coroutine.running()
 local H=game:GetService('HttpService');local R=game.ReplicatedStorage;local P=game.Players.LocalPlayer
 local Pets=require(R.Shared.Pets);local Defs=require(R.Shared.Defs);local Equip=require(R.Shared.Equip)
 local path='CatalogPixel-v2-'..P.UserId..'.json'
@@ -9,7 +10,7 @@ end
 local original=readfile(path);local backup=readfile(path..'.backup')
 local report={checks={},runtimeErrors={}};local a;local restorePetFixture
 local function flush()writefile('pixel238-regression.json',H:JSONEncode(report))end
-local function check(name,fn)local ok,v=xpcall(fn,debug.traceback);report.checks[name]={ok=ok,result=tostring(v or'')};flush()end
+local function check(name,fn)report.activeCheck=name;flush();local ok,v=xpcall(fn,debug.traceback);report.checks[name]={ok=ok,result=tostring(v or'')};flush()end
 local function count(t)local n=0;for _ in pairs(t or{})do n+=1 end;return n end
 local function fire(b)
  assert(b and b:IsA('GuiButton'),'Button missing');local n=0
@@ -38,7 +39,9 @@ local errorListener=game:GetService('ScriptContext').Error:Connect(function(mess
  if tostring(trace):find('CatalogPixel.Native',1,true)or tostring(trace):find('Catalog Pixel',1,true)then table.insert(report.runtimeErrors,{message=tostring(message),trace=tostring(trace)})end
 end)
 local ok,err=xpcall(function()
- a=assert(loadstring(readfile('pixel238.lua')))();report.version=a.version;report.placeVersion=game.PlaceVersion
+ E.CatalogPixelSources={}
+ local testedSource=readfile('pixel238.lua');report.clientBytes=#testedSource
+ a=assert(loadstring(testedSource))();report.version=a.version;report.placeVersion=game.PlaceVersion
  check('New module paths and owned reactive roots',function()
   assert(a.clientModule('TradeUI').Parent.Name=='Screens');assert(a.clientModule('Menus/Gear').Parent.Name=='Menus')
   assert(a.modules.Hud.Frame()==a.nativeHud);return true
@@ -177,6 +180,17 @@ local ok,err=xpcall(function()
   assert(a.data().gear[id]and a.data().petBag[pet]and a.data().petId==pet and a.data().fskin[hero]);assert(a.layout=='Mini'and select(1,a:storageValue('Gear'))==89)
   module('InventoryUI').Open();window('Inventory');module('TeamUI').Open();window('Team');return true
  end)
+ check('Failed startup cleans its owned resources and retries',function()
+  local node=a.clientModule('InventoryUI');local cached=E.CatalogPixelSources[node]
+  a:close();E.CatalogPixelSources[node]='getgenv().CatalogPixelAbortProbe=getgenv().APLPreview;error("Test initialization failure")'
+  local worked=pcall(function()assert(loadstring(testedSource))()end)
+  E.CatalogPixelSources[node]=cached
+  local failed=E.CatalogPixelAbortProbe;E.CatalogPixelAbortProbe=nil
+  assert(not worked and failed and failed.dead and E.APLPreview==nil)
+  for _,c in ipairs(failed.connections)do assert(not c.Connected)end
+  assert(not failed.gui.Parent and not failed.nativeGui.Parent)
+  a=assert(loadstring(testedSource))();a.openNative('Units');window('Team');return true
+ end)
  report.errors=a.errors
 end,debug.traceback)
 report.ok=ok;report.error=err
@@ -186,4 +200,4 @@ errorListener:Disconnect();writefile(path,original);writefile(path..'.backup',ba
 report.restoredTestSettings=readfile(path)==original;report.restoredBackup=readfile(path..'.backup')==backup
 for _,v in pairs(report.checks)do if not v.ok then report.ok=false end end
 if #report.runtimeErrors>0 or report.errors and #report.errors>0 then report.ok=false end
-E.CatalogPixelTesting=nil;flush()
+E.CatalogPixelTesting=nil;E.CatalogPixelTestThread=nil;report.activeCheck=nil;flush()

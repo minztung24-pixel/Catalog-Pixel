@@ -36,7 +36,13 @@ app.notifyNative=function()
 end
 table.insert(app.restoreCallbacks,function()dataChanged:Destroy()end)
 local localScreens={Use=function(name)
- return setmetatable({},{__index=function(_,key)return loadNative(name)[key]end})
+ local exports=require(clientModule(name))
+ return setmetatable({},{__index=function(_,key)
+  if app.modules[name]then return app.modules[name][key]end
+  if type(exports[key])~='function'then return exports[key]end
+  -- Never decompile/yield inside a metamethod. The method body runs after lookup returns.
+  return function(...)return loadNative(name)[key](...)end
+ end})
 end,IsPort=function(name)return clientModule(name).Parent.Name=='Screens'end}
 local isolatedModules={Hud=true,Windows=true,Components=true,Pieces=true,Request=true,HeroesNav=true,WindowTabs=true,MoreNav=true,ArenaNav=true,CharmArt=true}
 local localState,localVide

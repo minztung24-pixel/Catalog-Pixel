@@ -1,9 +1,9 @@
 {
   "version": "2.3.8",
-  "placeVersion": 911,
-  "validatedAt": "2026-12-19T17:44:33.644094+00:00",
-  "clientSha256": "fb9e1aeabeeac79c7d0c450c25c87b918a789c06d22ec2949c4a45869cfafdf9",
-  "clientBytes": 157326,
+  "placeVersion": 912,
+  "validatedAt": "2026-12-19T17:53:04.870168+00:00",
+  "clientSha256": "91b11d0799cfe4f73d44d83fdfb3668fcaeea6bb78974ad32ea1270d9a5b79e9",
+  "clientBytes": 158470,
   "checks": {
     "New module paths and owned reactive roots": {
       "ok": true,
@@ -45,6 +45,10 @@
       "ok": true,
       "result": "34"
     },
+    "Close disconnects owned listeners": {
+      "ok": true,
+      "result": "true"
+    },
     "Team equipment S matches the current equipped heroes": {
       "ok": true,
       "result": "4"
@@ -53,7 +57,7 @@
       "ok": true,
       "result": "true"
     },
-    "Close disconnects owned listeners": {
+    "Failed startup cleans its owned resources and retries": {
       "ok": true,
       "result": "true"
     },
@@ -83,7 +87,7 @@
     },
     "Bot uses current Friend Boost location and restores native labels": {
       "ok": true,
-      "result": "10"
+      "result": "15"
     },
     "Batched spawn writes once": {
       "ok": true,

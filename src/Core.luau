@@ -19,6 +19,7 @@ local function clientModule(name)
  clientModules[name]=node;return node
 end
 if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
+if env.APLPreview and type(env.APLPreview.abort)=='function'then env.APLPreview:abort()end
 for _,old in ipairs(player.PlayerGui:GetChildren())do
  if old.Name=='APLPreview'or old.Name=='APLNativePreview'then old:Destroy()end
 end
@@ -55,6 +56,14 @@ end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
 local app={version='2.3.8',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
+function app:abort()
+ if self.dead then return end;self.dead=true
+ for _,c in ipairs(self.connections)do pcall(function()c:Disconnect()end)end
+ for i=#self.restoreCallbacks,1,-1 do pcall(self.restoreCallbacks[i])end
+ for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end
+ for _,key in ipairs({'gui','nativeGui','nativeJoinSource','friendChip','friendDetail'})do if self[key]then self[key]:Destroy()end end
+ if env.APLPreview==self then env.APLPreview=nil end
+end
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')

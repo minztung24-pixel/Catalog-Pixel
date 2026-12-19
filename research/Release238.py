@@ -7,6 +7,7 @@ assert report['ok'] and not report['runtimeErrors'] and not report['errors']
 assert report['restoredTestSettings'] and report['restoredBackup']
 assert all(v['ok'] for v in report['checks'].values())
 source=(root/'client.lua').read_bytes();assert source==(runtime/'pixel238.lua').read_bytes()
+assert report['clientBytes']==len(source)
 validation={
  'version':'2.3.8','placeVersion':report['placeVersion'],
  'validatedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),

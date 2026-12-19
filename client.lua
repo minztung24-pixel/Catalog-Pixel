@@ -1,4 +1,5 @@
 -- Catalog Pixel local catalog. v2.3.8
+local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -19,6 +20,7 @@ local function clientModule(name)
  clientModules[name]=node;return node
 end
 if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
+if env.APLPreview and type(env.APLPreview.abort)=='function'then env.APLPreview:abort()end
 for _,old in ipairs(player.PlayerGui:GetChildren())do
  if old.Name=='APLPreview'or old.Name=='APLNativePreview'then old:Destroy()end
 end
@@ -55,6 +57,14 @@ end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
 local app={version='2.3.8',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
+function app:abort()
+ if self.dead then return end;self.dead=true
+ for _,c in ipairs(self.connections)do pcall(function()c:Disconnect()end)end
+ for i=#self.restoreCallbacks,1,-1 do pcall(self.restoreCallbacks[i])end
+ for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end
+ for _,key in ipairs({'gui','nativeGui','nativeJoinSource','friendChip','friendDetail'})do if self[key]then self[key]:Destroy()end end
+ if env.APLPreview==self then env.APLPreview=nil end
+end
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -332,7 +342,13 @@ app.notifyNative=function()
 end
 table.insert(app.restoreCallbacks,function()dataChanged:Destroy()end)
 local localScreens={Use=function(name)
- return setmetatable({},{__index=function(_,key)return loadNative(name)[key]end})
+ local exports=require(clientModule(name))
+ return setmetatable({},{__index=function(_,key)
+  if app.modules[name]then return app.modules[name][key]end
+  if type(exports[key])~='function'then return exports[key]end
+  -- Never decompile/yield inside a metamethod. The method body runs after lookup returns.
+  return function(...)return loadNative(name)[key](...)end
+ end})
 end,IsPort=function(name)return clientModule(name).Parent.Name=='Screens'end}
 local isolatedModules={Hud=true,Windows=true,Components=true,Pieces=true,Request=true,HeroesNav=true,WindowTabs=true,MoreNav=true,ArenaNav=true,CharmArt=true}
 local localState,localVide
@@ -2612,3 +2628,12 @@ app:installRoutes()
 app:setLayout(layout)
 if settings.patch.petId~=nil or settings.patch.petSkinOn or settings.patch.petSkinHide then task.defer(updatePetView)end
 return app
+
+end
+local ok,result=xpcall(startCatalog,debug.traceback)
+if not ok then
+ local failed=getgenv().APLPreview
+ if failed and type(failed.abort)=='function'then failed:abort()end
+ error('Catalog Pixel startup failed: '..tostring(result),0)
+end
+return result
