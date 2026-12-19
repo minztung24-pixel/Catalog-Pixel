@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.6
+-- Catalog Pixel local catalog. v2.3.7
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.6',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.7',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')

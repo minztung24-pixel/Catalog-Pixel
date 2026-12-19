@@ -3,9 +3,14 @@
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.6.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.7.lua"))()
 ```
 
+- More includes a saved Combat power field with Apply and Reset HUD. It pins the native wave-box number while game power and combat statistics keep their original sources.
+- Bag-to-Gear and Heroes-to-Upgrade shortcuts initialize their destination before calling it, including cold imports and rapid switches. Upgrade uses the native hub and its three native tiles.
+- Bot join renders active Friends colors, adds five percentage points to the genuine display and emits the game's native FRIEND BOOST toast alongside the @username join notice. Remove restores only the bot display.
+- Buy resolves selected-product metadata before showing artwork. Paid Gems, Bundle and Skin icons remain fixed from the first displayed frame; native Game Pass art and Gift artwork are retained.
+- An insufficient display balance opens Buy Robux and item with a package row, Buy, Plus and terms. The 500/400 ($4.99), 1,000/800 ($9.99) and 2,000/1,700 ($19.99) package references were viewed in the live Roblox prompt at the same resolution. This is a local presentation; it does not process a real-money top-up or grant an item with insufficient balance.
 - Native UI loading and Init are serialized per module. Concurrent Heroes/sidebar requests share the same module and wait until its context and windows are ready. Readiness belongs to the exact module instance, preventing an uninitialized replacement TeamUI from inheriting an old ready flag. A failed Init clears readiness so a later click can retry. Native game Heroes, Open Heroes and captured game callbacks use this same path after Spawn and saved-state reloads.
 - Bot avatars resolve the entered username through the native thumbnail API and stay attached to the Gift row when player joins, leaves or list rebuilds replace it. Trade shows the shared @username/+5% status next to Join/Remove.
 - Game Pass checkout always uses its native pass art from the first frame, including Gift and Plus; late product metadata can update price/text but cannot replace that icon with a placeholder. Other product icon sources are unchanged.
@@ -53,3 +58,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. Add/Spawn and se
 [2.3.5 validation](validation-2.3.5.json) includes the full 2.3.4 checks plus native Friends/Gear layer ordering, unchanged Friends position, exact manual replacement, configured replacements across all four heroes, and OFF/card-rebuild restoration.
 
 [2.3.6 validation](validation-2.3.6.json) covers the reproduced Heroes initialization failure, five simultaneous cold requests with one load and one Init, retry after an Init failure, the actual game sidebar after all five Spawn categories, repeated opens, saved-state reloads and the existing menu regression checks.
+
+[2.3.7 validation](validation-2.3.7.json) covers cold Bag/Gear and Heroes/Upgrade callbacks, repeated navigation, Upgrade tiles, combat-power display/persistence/reset and stat isolation, Friends colors/toast/removal, stable Buy artwork for 17 non-pass products, insufficient-wallet packages and live prompt comparison, wallet requoting and the existing regression suites.

@@ -40,7 +40,8 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     local expanded=false
     local reducedMotion=Gui.ReducedMotionEnabled
     local previousSelection=Gui.SelectedObject
-    local height=completed and 236 or (q.plusOffer and 286 or (q.discountLabel and 286 or 264))
+    local insufficient=not completed and q.balance<q.cost
+    local height=completed and 236 or (insufficient and 386 or (q.plusOffer and 286 or (q.discountLabel and 286 or 264)))
     local gui=Instance.new("ScreenGui")
     gui.Name="CatalogPixelCheckout";gui.ResetOnSpawn=false
     gui:SetAttribute("Simulation",true)
@@ -100,7 +101,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         return icon
     end
     local function robux(name,x,y,size)return symbol(name,"robux",x,y,size)end
-    local title=bold(label("Title",completed and "Purchase completed" or (q.title or "Buy item"),20,16,300,28,24))
+    local title=bold(label("Title",completed and "Purchase completed" or (insufficient and "Buy Robux and item" or q.title or "Buy item"),20,insufficient and 14 or 16,300,28,24))
     title.TextColor3=Color3.fromRGB(213,215,221)
     local close=button("Close","",404,8,40,40,function()self:cancel()end)
     close.BackgroundTransparency=1;close.AutoButtonColor=false
@@ -138,7 +139,21 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
             alignPrice()
             old.RichText=true;old.TextColor3=Color3.fromRGB(150,152,163)
         end
-        if q.discountLabel then
+        if insufficient then
+            local pack=q.robuxPack or {amount=500,original=400,priceText="$4.99"}
+            local row=button("RobuxPackage","",24,148,408,58,function()end)
+            row.BackgroundColor3=Color3.fromRGB(32,34,39);row.AutoButtonColor=false
+            local border=Instance.new("UIStroke",row);border.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;border.Color=Color3.fromRGB(247,247,248);border.Thickness=1.5
+            local currency=robux("PackageIcon",42,168,18);currency.ZIndex=5
+            local count=bold(label("PackageAmount",number(pack.amount),66,148,120,58,20));count.ZIndex=5
+            local old=bold(label("PackageOriginal",number(pack.original),0,148,100,58,18));old.TextColor3=Color3.fromRGB(188,190,200);old.ZIndex=5
+            local oldIcon=robux("PackageOriginalIcon",0,168,18);oldIcon.TextColor3=old.TextColor3;oldIcon.ZIndex=5
+            local strike=Instance.new("Frame",panel);strike.Name="PackageStrike";strike.BackgroundColor3=old.TextColor3;strike.BorderSizePixel=0;strike.ZIndex=6
+            local function alignPackage()local x=66+count.TextBounds.X+10;oldIcon.Position=UDim2.fromOffset(x,168);old.Position=UDim2.fromOffset(x+20,148);strike.Position=UDim2.fromOffset(x,177);strike.Size=UDim2.fromOffset(20+old.TextBounds.X,1)end
+            table.insert(connections,count:GetPropertyChangedSignal("TextBounds"):Connect(alignPackage));alignPackage()
+            table.insert(connections,old:GetPropertyChangedSignal("TextBounds"):Connect(alignPackage))
+            local money=bold(label("PackagePrice",pack.priceText,302,148,112,58,20));money.TextXAlignment=Enum.TextXAlignment.Right;money.ZIndex=5
+        elseif q.discountLabel then
             local row=button("DiscountToggle","",20,146,416,46,function()self:toggleDiscount()end)
             row.BackgroundTransparency=1
             local outline=Instance.new("UIStroke",row);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
@@ -173,7 +188,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
             detail("DiscountTotal","Total",number(q.cost),270,true)
         end
     end
-    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or q.discountLabel and 60 or q.plusOffer and 118 or 86),416,40,function()
+    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or insufficient and 129 or q.discountLabel and 60 or q.plusOffer and 118 or 86),416,40,function()
         self:activate()
     end)
     if not completed then
@@ -198,12 +213,18 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         hover(row,function()row.BackgroundTransparency=0;row.BackgroundColor3=Color3.fromRGB(39,41,48)end,function()row.BackgroundTransparency=1 end)
     end
     local terms
-    if not completed and not q.plusOffer and not q.discountLabel then
+    if not completed and(insufficient or not q.plusOffer and not q.discountLabel)then
         terms=label("Terms","Your payment method will be charged. Roblox <u>Terms of Use</u> apply.",20,height-39,416,24,13)
         terms.RichText=true;terms.TextColor3=Color3.fromRGB(188,190,200)
         terms.TextXAlignment=Enum.TextXAlignment.Center
     end
-    if q.plusOffer and not completed then
+    if insufficient then
+        local plus=button("UpsellPlus","",20,height-81,416,40,function()if q.onPlus then q.onPlus()end end)
+        plus.BackgroundColor3=Color3.fromRGB(48,49,58);plus.AutoButtonColor=false
+        local mark=symbol("UpsellPlusIcon","roblox-plus",174,height-69,18);mark.ZIndex=5
+        local caption=label("UpsellPlusText","Get 10% off",200,height-81,150,40,18);caption.ZIndex=5
+        hover(plus,function()plus.BackgroundColor3=Color3.fromRGB(61,62,72)end,function()plus.BackgroundColor3=Color3.fromRGB(48,49,58)end)
+    elseif q.plusOffer and not completed then
         local plus=button("PlusOffer","",20,height-66,416,46,function()if q.onPlus then q.onPlus()end end)
         plus.BackgroundColor3=Color3.fromRGB(32,34,39);plus.BackgroundTransparency=1;plus.AutoButtonColor=false
         local outline=Instance.new("UIStroke",plus);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
@@ -220,11 +241,13 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
 
     gui:SetAttribute("Phase",completed and "Completed" or "Confirm")
     gui:SetAttribute("Renderer","LocalRobloxPrompt")
+    gui:SetAttribute("InsufficientBalance",insufficient)
+    gui:SetAttribute("RobuxUpsell",insufficient)
     gui:SetAttribute("ReducedMotion",reducedMotion)
     self.gui=gui
     gui:SetAttribute("DiscountExpanded",false)
     function self:toggleDiscount()
-        if completed or not q.discountLabel or submitted or destroyed or closingAge~=nil then return false end
+        if completed or insufficient or not q.discountLabel or submitted or destroyed or closingAge~=nil then return false end
         expanded=not expanded;gui:SetAttribute("DiscountExpanded",expanded)
         height=expanded and 408 or 286
         panel.Size=UDim2.fromOffset(456,height)

@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.6',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.7',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -288,10 +288,17 @@ function app:updateFriendBoost()
   self.friendChip=original:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=original.Parent;self.friendChip.ZIndex=original.ZIndex
  end
  if self.friendChip then
-  if original then self.friendChip.ZIndex=original.ZIndex end
+  if original then
+   self.friendChip.ZIndex=original.ZIndex;self.friendChip.Position=original.Position;self.friendChip.Size=original.Size
+  end
   self.friendChip.Visible=true
   local percent=readBoost(original)+5;self.friendPercent=percent
-  for _,n in ipairs(self.friendChip:GetDescendants())do if n:IsA('TextLabel')and n.Text:find('%%')then n.Text='+'..percent..'%'end end
+  for _,n in ipairs(self.friendChip:GetDescendants())do
+   if n:IsA('TextLabel')then
+    if n.Name=='ChipValue'then n.Text='+'..percent..'%';n.TextColor3=Kit.C.green
+    elseif n.Name=='ChipName'then n.TextColor3=Kit.C.white end
+   elseif n:IsA('ImageLabel')then n.ImageColor3=Kit.C.white end
+  end
  end
 end
 function app:removeBot()
@@ -312,6 +319,10 @@ function app:spawnBot(name)
  self:updateBotStatus()
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
+ if self.friendPercent then
+  require(RS.Client.UI).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
+  self.lastFriendBoostToast='FRIEND BOOST +'..self.friendPercent..'% GEMS'
+ end
  if self.joinNotice then self.joinNotice:Destroy()end
  local notice,avatar,label
  local template=self.nativeJoinSource

@@ -12,7 +12,7 @@ function fakeNet.Event(name)
  if not events[name]then events[name]=Instance.new('BindableEvent')end
  return {OnClientEvent=events[name].Event,FireServer=function(_,...)return localCall(name,...)end}
 end
-local loadNative
+local loadNative,initNative
 local nativeLoads={}
 local nativeInitializations={}
 local initializedModules={}
@@ -77,6 +77,14 @@ loadNative=function(name)
   setfenv(chunk,scope)
   local result=chunk()
   assert(not app.dead and env.APLPreview==app,'Catalog closed while loading '..name)
+  -- Imported shortcut callbacks must initialize their destination as well as top-level routes.
+  if type(result)=='table'and type(result.Init)=='function'and name~='GiftUI'and name~='TradeUI'then
+   for key,fn in pairs(result)do
+    if type(fn)=='function'and(key:match('^Open')or key:match('^Pick'))then
+     result[key]=function(...)initNative(name);return fn(...)end
+    end
+   end
+  end
   app.modules[name]=result;return result
  end,debug.traceback)
  job.error=not job.ok and job.result or nil;job.done=true;nativeLoads[name]=nil
@@ -86,6 +94,7 @@ Kit=loadNative('UIKit')
 native=loadNative('TradeUI');app.native=native
 local function empty()return {gear={},pets={},chars={},eggs={}}end
 closeWindows=function()
+ app.purchaseEpoch=(app.purchaseEpoch or 0)+1
  if ctx.closeAll then ctx.closeAll()end
  for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
 end
@@ -111,7 +120,8 @@ local function contextFor(name)
  c.data=data;c.closeAll=closeWindows;c.toast=tell;c.refresh=function()if refreshNative then refreshNative()end end
  c.openTeam=function()openNative('Units')end;c.openPets=function()openNative('Pet')end
  c.openBag=function()openNative('Item')end;c.openSmith=function()openNative('Gear')end
- c.openDetail=function(key)loadNative('TeamUI').OpenDetail(key)end
+ c.openDetail=function(key)initNative('TeamUI').OpenDetail(key)end
+ c.openGear=function()openNative('Gear')end
  c.openRoll=function()tell('Use the local catalog to add copies')end
  c.openCosmetics=function(key)openCosmetics(key)end
  for _,k in ipairs({'hatch','openWbBag','openCrests','openRaid','openRush','buyPass'})do c[k]=function()tell('This action is outside the local catalog')end end
@@ -128,9 +138,17 @@ local function contextFor(name)
   if state.owned[key]>=5 then state.dupes[key]=0 end
   save(true);refreshNative();return {ok=true}
  end
+ if name=='HubUI'then
+  c.tiles=copied(source.tiles or{});c.status=source.status
+  local destinations={gear={'Menus','OpenGear'},smith={'BlacksmithUI','Open'},inventory={'InventoryUI','Open'},crests={'CrestsUI','Open'},awaken={'Menus','OpenAwakening'},ramen={'RamenUI','Open'}}
+  for _,tiles in pairs(c.tiles)do for _,tile in ipairs(tiles)do
+   local target=destinations[tile.id]
+   if target then tile.open=function()local m=initNative(target[1]);return m[target[2]]()end end
+  end end
+ end
  return c
 end
-local function initNative(name)
+initNative=function(name)
  local m=loadNative(name)
  if initializedModules[name]==m and app.initialized[name]then return m end
  local pending=nativeInitializations[name]

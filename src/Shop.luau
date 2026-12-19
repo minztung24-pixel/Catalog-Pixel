@@ -113,6 +113,7 @@ end
 function app:giftRecipients()return shopPlayers:GetPlayers()end
 function app:onBotChanged(old,new)
  if old then
+  self.purchaseEpoch=(self.purchaseEpoch or 0)+1
   old.player.Parent=nil
   if self.pendingGift and self.pendingGift.target==old.id or self.checkoutGiftTarget==old.id then
    self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Cancelled'
@@ -154,7 +155,8 @@ function app:applyShopBalance(value)
    dialog.Balance.Text=formatted
    if self.checkout.quote then
     local insufficient=settings.shopBalance<self.checkout.quote.cost
-    dialog.Title.Text='Buy item'
+    if self.checkout.gui:GetAttribute('InsufficientBalance')~=insufficient and self.checkout.requote then return self.checkout.requote()and settings.shopBalance end
+    dialog.Title.Text=insufficient and'Buy Robux and item'or'Buy item'
     dialog.Buy.Caption.Text='Buy';self.checkout.gui:SetAttribute('InsufficientBalance',insufficient)
    end
   end
@@ -239,16 +241,29 @@ local function startPrompt(data,completed,onBuy,onCancel)
 end
 function app:purchase(id)
  local row=assert(productById[id],'Shop product missing')
- local info=infoOf(id)
  local gift=self.pendingGift and self.pendingGift.id==id and copied(self.pendingGift)or nil
  self.pendingGift=nil
+ self.purchaseEpoch=(self.purchaseEpoch or 0)+1;local epoch=self.purchaseEpoch
+ closePrompt()
+ -- Resolve the chosen product before creating its icon; metadata never swaps artwork after display.
+ if not infoCache[id]then
+  local ok,current=pcall(market.GetProductInfo,market,id,row.kind=='Pass'and id==row.id and Enum.InfoType.GamePass or Enum.InfoType.Product)
+  if ok and type(current)=='table'then infoCache[id]=current end
+ end
+ if self.dead or env.APLPreview~=self or self.purchaseEpoch~=epoch then return end
+ local info=infoOf(id)
  local amount=tonumber(info.PriceInRobux)or row.price
  local quote=self:shopQuote(amount)
  local Assets=require(RS.Client.Assets)
  local nativePassIcon=row.kind=='Pass'and Assets.Id(row.def.art or'')or''
- local icon=nativePassIcon~=''and nativePassIcon or tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or Assets.Id(row.def.art or'')
+ local icon=nativePassIcon~=''and nativePassIcon or tonumber(info.IconImageAssetId)and info.IconImageAssetId>0 and'rbxassetid://'..info.IconImageAssetId or gift and Assets.Id(row.def.art or'')or''
  if icon==''then icon='rbxasset://textures/ui/GuiImagePlaceholder.png'end
  local data={productName=info.Name or row.name,resultText='You have successfully bought '..(info.Name or row.name)..'.',balance=self:shopBalance(),price=quote.price,cost=quote.cost,icon=icon,plusOffer=not quote.plus,discountLabel=quote.plus and'Saving with Plus'or nil}
+ -- Package rows verified against the live Roblox prompt in this session (USD reference).
+ local missing=quote.cost-data.balance
+ for _,pack in ipairs({{amount=500,original=400,priceText='$4.99'},{amount=1000,original=800,priceText='$9.99'},{amount=2000,original=1700,priceText='$19.99'}})do
+  if missing<=pack.amount then data.robuxPack=pack;break end
+ end
  data.title='Buy item'
  data.onPlus=function()
   self:setShopPlus(true)
@@ -259,7 +274,7 @@ function app:purchase(id)
  local function cancel()closePrompt();self.lastPurchaseCancelled=true;if gift then self.giftPhase='Cancelled'end end
  local function buy()
   if self:shopBalance()<data.cost then
-   self.checkout.gui:SetAttribute('InsufficientBalance',true);self.checkout.gui.Shade.Dialog.Title.Text='Buy item';self.checkout.gui.Shade.Dialog.Buy.Caption.Text='Not enough Robux'
+   self.checkout.gui:SetAttribute('InsufficientBalance',true)
    return false
   end
   settings.shopBalance=math.max(0,self:shopBalance()-data.cost)
@@ -295,27 +310,7 @@ function app:purchase(id)
  local prompt=startPrompt(data,false,buy,cancel)
  self.checkoutGiftTarget=gift and gift.target or nil
  prompt.quote=data
- -- Query only the selected product, rather than firing requests for the full shop.
- if not infoCache[id]then task.spawn(function()
-  local ok,current=pcall(market.GetProductInfo,market,id,row.kind=='Pass'and id==row.id and Enum.InfoType.GamePass or Enum.InfoType.Product)
-  if ok and type(current)=='table'then
-   infoCache[id]=current
-   if app.checkout==prompt and prompt.gui.Parent then
-    local dialog=prompt.gui.Shade.Dialog
-    local full=tonumber(current.PriceInRobux)or data.price
-    local updated={price=full,cost=quote.plus and math.ceil(full*.9)or full}
-    data.price=updated.price;data.cost=updated.cost
-    dialog.Product.Text=current.Name or row.name;dialog.Price.Text=tostring(data.cost)
-    if dialog:FindFirstChild('OriginalPrice')then dialog.OriginalPrice.Text='<s>'..data.price..'</s>'end
-    if dialog:FindFirstChild('SavingsAmount')then dialog.SavingsAmount.Text=tostring(data.price-data.cost)..' with Plus'end
-    if dialog:FindFirstChild('DiscountSubtotalAmount',true)then
-     dialog:FindFirstChild('DiscountSubtotalAmount',true).Text=tostring(data.price);dialog:FindFirstChild('DiscountSavingsAmount',true).Text=tostring(data.price-data.cost);dialog:FindFirstChild('DiscountTotalAmount',true).Text=tostring(data.cost)
-    end
-    dialog.Title.Text='Buy item'
-    if nativePassIcon==''and tonumber(current.IconImageAssetId)and current.IconImageAssetId>0 then dialog.Icon.Image='rbxassetid://'..current.IconImageAssetId end
-   end
-  end
- end)end
+ prompt.requote=function()self.pendingGift=gift;return self:purchase(id)end
  return prompt
 end
 table.insert(app.restoreCallbacks,closePrompt)
