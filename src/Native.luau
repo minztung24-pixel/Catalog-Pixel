@@ -319,9 +319,13 @@ localCall=function(channel,action,a,b,c)
  elseif channel=='Gear'then
   if action=='equip'then
    if not state.owned[a]or not state.gear[c]then return {ok=false,msg='Choose a hero and a gear piece'}end
+   settings.teamGearPreset=false
+   for hero,preset in pairs(settings.gearPresets or{})do if hero==a or table.find(preset.ids,c)then settings.gearPresets[hero]=nil end end
    for _,slots in pairs(state.equip)do for i,id in pairs(slots)do if id==c then slots[i]=''end end end
    state.equip[a]=state.equip[a]or{'',''};state.equip[a][math.clamp(tonumber(b)or 1,1,2)]=c
-  elseif action=='unequip'then if state.equip[a]then state.equip[a][b]=''end
+  elseif action=='unequip'then
+   settings.teamGearPreset=false;if settings.gearPresets then settings.gearPresets[a]=nil end
+   if state.equip[a]then state.equip[a][b]=''end
   elseif action=='lock'then if state.gear[a]then state.gear[a].lk=b end
   elseif action=='upgrade'then if state.gear[a]then state.gear[a].l=math.min(10,(state.gear[a].l or 0)+1)end
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end

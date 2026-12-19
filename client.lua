@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.4
+-- Catalog Pixel local catalog. v2.3.5
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.4',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.5',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -594,9 +594,13 @@ localCall=function(channel,action,a,b,c)
  elseif channel=='Gear'then
   if action=='equip'then
    if not state.owned[a]or not state.gear[c]then return {ok=false,msg='Choose a hero and a gear piece'}end
+   settings.teamGearPreset=false
+   for hero,preset in pairs(settings.gearPresets or{})do if hero==a or table.find(preset.ids,c)then settings.gearPresets[hero]=nil end end
    for _,slots in pairs(state.equip)do for i,id in pairs(slots)do if id==c then slots[i]=''end end end
    state.equip[a]=state.equip[a]or{'',''};state.equip[a][math.clamp(tonumber(b)or 1,1,2)]=c
-  elseif action=='unequip'then if state.equip[a]then state.equip[a][b]=''end
+  elseif action=='unequip'then
+   settings.teamGearPreset=false;if settings.gearPresets then settings.gearPresets[a]=nil end
+   if state.equip[a]then state.equip[a][b]=''end
   elseif action=='lock'then if state.gear[a]then state.gear[a].lk=b end
   elseif action=='upgrade'then if state.gear[a]then state.gear[a].l=math.min(10,(state.gear[a].l or 0)+1)end
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end
@@ -1857,7 +1861,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.4',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.5',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -2081,9 +2085,10 @@ function app:updateFriendBoost()
  local original=friendSource()
  if not self.bot then return end
  if not self.friendChip and original then
-  self.friendChip=original:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=original.Parent;self.friendChip.ZIndex=original.ZIndex+1
+  self.friendChip=original:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=original.Parent;self.friendChip.ZIndex=original.ZIndex
  end
  if self.friendChip then
+  if original then self.friendChip.ZIndex=original.ZIndex end
   self.friendChip.Visible=true
   local percent=readBoost(original)+5;self.friendPercent=percent
   for _,n in ipairs(self.friendChip:GetDescendants())do if n:IsA('TextLabel')and n.Text:find('%%')then n.Text='+'..percent..'%'end end

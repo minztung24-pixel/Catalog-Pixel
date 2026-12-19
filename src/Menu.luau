@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.4',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.5',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -285,9 +285,10 @@ function app:updateFriendBoost()
  local original=friendSource()
  if not self.bot then return end
  if not self.friendChip and original then
-  self.friendChip=original:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=original.Parent;self.friendChip.ZIndex=original.ZIndex+1
+  self.friendChip=original:Clone();self.friendChip.Name='CatalogPixelFriendBoost';self.friendChip.Parent=original.Parent;self.friendChip.ZIndex=original.ZIndex
  end
  if self.friendChip then
+  if original then self.friendChip.ZIndex=original.ZIndex end
   self.friendChip.Visible=true
   local percent=readBoost(original)+5;self.friendPercent=percent
   for _,n in ipairs(self.friendChip:GetDescendants())do if n:IsA('TextLabel')and n.Text:find('%%')then n.Text='+'..percent..'%'end end

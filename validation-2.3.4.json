@@ -1,8 +1,8 @@
 {
   "version": "2.3.4",
-  "validatedAt": "2026-12-19T07:27:50.972566+00:00",
-  "clientSha256": "032483b1276791a3750b07924c36d2f6c630ca9b2ebeeb5eb054917ba242d9d9",
-  "clientBytes": 143843,
+  "validatedAt": "2026-12-19T07:40:19.832146+00:00",
+  "clientSha256": "3d32bf263f9165d587063b919c6694a592afb35d89ab56e712edb1be31be6d68",
+  "clientBytes": 144172,
   "focused": {
     "Gear card display remains stable with no repeated cell allocation": {
       "ok": true,
@@ -275,6 +275,24 @@
       "deadAfter": false,
       "result": "true",
       "deadBefore": false
+    }
+  },
+  "gearLayers": {
+    "Manual equipment replacement overrides the team pin and shows the exact new piece": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gear uses native layers above Friends without moving the Friends bar": {
+      "ok": true,
+      "result": "true"
+    },
+    "Card rebuild and OFF preserve native Friends position and restore native rows": {
+      "ok": true,
+      "result": "true"
+    },
+    "Changing configured team slots displays both replacements for every current hero": {
+      "ok": true,
+      "result": "true"
     }
   },
   "performance": {
