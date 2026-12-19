@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.3.2
+-- Catalog Pixel local catalog. v2.3.3
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.2',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.3',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -79,7 +79,7 @@ for k,v in pairs(settings.removed or{})do
  elseif v==true then state[k]=nil end
 end
 for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','teamSlots'})do state[k]=state[k]or{}end
-local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin'}
+local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin','passOwn','gems','paidGems','packs'}
 for _,def in pairs(Pets.Stack)do table.insert(tracked,def.field)end
 local function same(a,b)
  if type(a)~=type(b)then return false end

@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.3.2
+-- Catalog Pixel local catalog. v2.3.3
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.3.2',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.3',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -79,7 +79,7 @@ for k,v in pairs(settings.removed or{})do
  elseif v==true then state[k]=nil end
 end
 for _,k in ipairs({'owned','lv','evo','dupes','gear','petBag','equip','petIndex','team','teamSlots'})do state[k]=state[k]or{}end
-local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin'}
+local tracked={'owned','lv','evo','dupes','gear','petBag','equip','petIndex','petSkinOn','petSkinHide','petId','petSeq','team','teamSlot','teams','baseForm','favorite','fskin','fskinUn','skin','passOwn','gems','paidGems','packs'}
 for _,def in pairs(Pets.Stack)do table.insert(tracked,def.field)end
 local function same(a,b)
  if type(a)~=type(b)then return false end
@@ -356,6 +356,9 @@ local function contextFor(name)
  c.openRoll=function()tell('Use the local catalog to add copies')end
  c.openCosmetics=function(key)openCosmetics(key)end
  for _,k in ipairs({'hatch','openWbBag','openCrests','openRaid','openRush','buyPass'})do c[k]=function()tell('This action is outside the local catalog')end end
+ c.buyPass=function(key)
+  for _,row in ipairs(app.products or{})do if row.kind=='Pass'and row.key==key then return app:purchase(row.id)end end
+ end
  c.wearSkin=function(key,unit)return localCall('Pet','fskin',key,unit or Defs.FighterSkins[key].char)end
  c.useSecret=function(key)
   local def=Pets.UnitStacks[key];if not def or(state[def.field]or 0)<1 then return end
@@ -1072,7 +1075,44 @@ local fakeMarket={PromptProductPurchaseFinished=connectTracked(finished.Event)}
 function fakeMarket:GetProductInfo(id)return infoOf(id)end
 function fakeMarket:PromptGamePassPurchase(_,id)return app:purchase(id)end
 function fakeMarket:PromptProductPurchase(_,id)return app:purchase(id)end
-shopServices={MarketplaceService=fakeMarket,Players=setmetatable({PlayerAdded=connectTracked(P.PlayerAdded),PlayerRemoving=connectTracked(P.PlayerRemoving)},{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})}
+local botAdded,botRemoved=Instance.new('BindableEvent'),Instance.new('BindableEvent')
+table.insert(app.restoreCallbacks,function()botAdded:Destroy();botRemoved:Destroy()end)
+local function membershipSignal(real,localEvent)
+ return {Connect=function(_,fn)
+  local a=real:Connect(fn);local b=localEvent.Event:Connect(fn)
+  table.insert(app.connections,a);table.insert(app.connections,b)
+  return {Disconnect=function()a:Disconnect();b:Disconnect()end}
+ end}
+end
+local shopPlayers=setmetatable({
+ PlayerAdded=membershipSignal(P.PlayerAdded,botAdded),PlayerRemoving=membershipSignal(P.PlayerRemoving,botRemoved),
+ GetPlayers=function()
+  local list=P:GetPlayers()
+  if app.bot then table.insert(list,app.bot.player)end
+  return list
+ end
+},{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})
+shopServices={MarketplaceService=fakeMarket,Players=shopPlayers}
+function app:refreshGiftBot()
+ local bot=self.bot
+ local window=nativeHud:FindFirstChild('GiftWindow')
+ local row=bot and window and window:FindFirstChild('GiftRow_'..bot.id,true)
+ local avatar=row and row:FindFirstChild('Avatar')
+ if avatar then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..tostring(bot.avatarId or 1)..'&w=48&h=48'end
+end
+function app:giftRecipients()return shopPlayers:GetPlayers()end
+function app:onBotChanged(old,new)
+ if old then
+  old.player.Parent=nil
+  if self.pendingGift and self.pendingGift.target==old.id or self.checkoutGiftTarget==old.id then
+   self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Cancelled'
+   if self.checkout then self.checkout:close(false);self.checkout=nil;self.checkoutGiftTarget=nil end
+  end
+  botRemoved:Fire(old.player)
+ end
+ if new then botAdded:Fire(new.player)end
+ task.defer(function()if not app.dead then app:refreshGiftBot()end end)
+end
 purchaseProxy={Prompt=function(id)return app:purchase(id)end,RealProductId=function(id)return id end}
 function app:shopRows(filter)
  local list={}
@@ -1133,14 +1173,14 @@ function app:openGift(key)
  initShop()
  local gift=type(key)=='table'and key or shopDefs.GiftByKey[key]
  assert(gift,'Shop gift missing');self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Select';self.lastBanner=nil
- return loadNative('GiftUI').Open(gift)
+ local result=loadNative('GiftUI').Open(gift);self:refreshGiftBot();return result
 end
 function app:shopCall(action,key,target)
  local gift=shopDefs.GiftByKey[key]
  if not gift then return {ok=false,msg='Unknown gift'}end
  initShop()
  local recipient
- for _,p in ipairs(P:GetPlayers())do if p.UserId==target then recipient=p;break end end
+ for _,p in ipairs(shopPlayers:GetPlayers())do if p.UserId==target then recipient=p;break end end
  if action=='pick'or action=='send'then
   if not recipient then return {ok=false,msg='This player is no longer in the server'}end
   local window=nativeHud:FindFirstChild('GiftWindow')
@@ -1173,6 +1213,7 @@ function app:shopCall(action,key,target)
 end
 local function closePrompt()
  if app.checkout then app.checkout:close(false);app.checkout=nil end
+ app.checkoutGiftTarget=nil
 end
 local function startPrompt(data,completed,onBuy,onCancel)
  closePrompt();app.checkout=RobloxPrompt.open(player.PlayerGui,data,completed,onBuy,onCancel)
@@ -1215,6 +1256,17 @@ function app:purchase(id)
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
   self.lastPurchase={id=id,key=row.key,gift=gift};save()
+  if not gift and row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')then
+   self:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true)
+  end
+  if not gift and row.kind=='Gem'then
+   state.packs=state.packs or{}
+   local key=tostring(row.id);local purchases=tonumber(state.packs[key])or 0
+   local gained=row.def.gems*(purchases==0 and Defs.FirstPackBonus or 1)
+   state.packs[key]=purchases+1
+   self:applyHUD('paidGems',(state.paidGems or 0)+gained)
+   self.lastPurchase.gems=gained
+  end
   if gift then self.giftPhase='Done'end
   local completed=false
   startPrompt(data,true,function()end,function()
@@ -1230,6 +1282,7 @@ function app:purchase(id)
   end)
  end
  local prompt=startPrompt(data,false,buy,cancel)
+ self.checkoutGiftTarget=gift and gift.target or nil
  prompt.quote=data
  -- Query only the selected product, rather than firing requests for the full shop.
  if not infoCache[id]then task.spawn(function()
@@ -1290,6 +1343,15 @@ function app:add(kind,key,n)
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
+function app:setStorageUpgrade(kind,on)
+ local key=kind=='Gear'and'bag'or kind=='Pet'and'petbag'
+ assert(key,'Unknown storage')
+ state.passOwn=state.passOwn or{}
+ state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
+ save();refreshNative()
+ for node,k in pairs(storageHeaders)do if k==kind and self.paintStorage then self.paintStorage(node,k)end end
+ return self:storageValue(kind)
+end
 function app:storageValue(kind)
  assert(kind=='Pet'or kind=='Gear','Unknown storage')
  local capacity=kind=='Pet'and Pets.Cap(state)or realMeta.BagCap(state)
@@ -1333,6 +1395,7 @@ local function watchStorage(node)
  end
  paintStorage(node,kind)
 end
+app.paintStorage=paintStorage
 local storageQueue={}
 local storageQueued=false
 table.insert(app.connections,nativeHud.DescendantAdded:Connect(function(node)
@@ -1654,7 +1717,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.2',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.3',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1720,7 +1783,10 @@ local function catalogIcon(parent,kind,key,size,position)
   local art=d and(d.art or{img=d.img,icon=d.icon})or{}
   if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
   elseif art.char then ctx.sprite(holder,art.char,art.evo~=false,{skin=false,Size=UDim2.fromScale(1,1)})
-  elseif art.crest then ctx.crestImage(holder,'crest_token',{Size=UDim2.fromScale(1,1)})
+  elseif art.crest then
+   local draw=contextFor('InventoryUI').crestImage
+   if draw then draw(holder,'crest_token',{Size=UDim2.fromScale(1,1)})
+   else Kit.icon(art.icon or'i_bag',holder,size,UDim2.fromOffset(0,0),3)end
   else Kit.icon(art.icon or'i_bag',holder,size,UDim2.fromOffset(0,0),3)end
  end
  return holder
@@ -1874,7 +1940,8 @@ function app:updateFriendBoost()
 end
 function app:removeBot()
  if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
- self.bot=nil
+ local old=self.bot;self.bot=nil;self.friendPercent=nil
+ if old and self.onBotChanged then self:onBotChanged(old)end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
  localCall('Trade','cancel');tell('Bot removed')
@@ -1882,7 +1949,11 @@ end
 function app:spawnBot(name)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
  settings.partner=name;settings.botLevel=nil;save()
- self.bot={name=name,id=-100};self:updateFriendBoost()
+ if self.bot then self:removeBot()end
+ self.bot={name=name,id=-100}
+ self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
+ if self.onBotChanged then self:onBotChanged(nil,self.bot)end
+ self:updateFriendBoost()
  if self.joinNotice then self.joinNotice:Destroy()end
  local notice,avatar,label
  local template=self.nativeJoinSource
@@ -1905,9 +1976,10 @@ function app:spawnBot(name)
  self.joinNotice=notice
  task.spawn(function()
   local ok,id=pcall(P.GetUserIdFromNameAsync,P,name)
-  if ok and app.bot and app.bot.name==name then
-   app.bot.id=id
+  if ok and app.bot and app.bot.name==name and app.joinNotice==notice then
+   app.bot.avatarId=id
    if avatar and avatar.Parent then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end
+   if app.refreshGiftBot then app:refreshGiftBot()end
   end
  end)
  task.delay(6,function()if notice.Parent then notice:Destroy()end end)
@@ -1984,6 +2056,7 @@ local function dupePage()
 end
 function app:refreshDupePage()if category=='Dupe'and panel.Visible then render()end end
 local shopFilter='All'
+local shopTools=false
 local function shopPage()
  text(page,'Robux display',0,0,W,16,10)
  local balance=box(page,app:shopBalance(),0,20,W-138,32);balance.Name='RobuxInput'
@@ -1997,23 +2070,49 @@ local function shopPage()
  for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,104,step-5,28,function()app:openShop(key)end)end
  local filters={'All','Gem','Pass','Bundle'}
  for i,kind in ipairs(filters)do button(page,kind,(i-1)*(W+5)/4,140,(W-15)/4,28,function()shopFilter=kind;render()end,shopFilter==kind and blue or surface)end
- local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-324),Position=UDim2.fromOffset(0,178),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ local tools=button(page,shopTools and'Back to products'or'Bot / Storage',0,178,W,30,function()shopTools=not shopTools;render()end,shopTools and blue or surface);tools.Name='ShopToolsToggle'
+ if shopTools then
+  local toolsPage=make('ScrollingFrame',page,{Name='ShopTools',Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.fromOffset(0,244),ScrollBarThickness=4})
+  local width=W-8;local half=(width-8)/2
+  text(toolsPage,'Bot · shared with Trade',0,0,width,20,11)
+  local target=box(toolsPage,settings.partner or'',0,25,width,32);target.Name='ShopBotUsername';target.PlaceholderText='@username'
+  local join=button(toolsPage,'Bot join',0,65,half,32,function()app:spawnBot(target.Text);render()end,blue);join.Name='ShopBotJoin'
+  local remove=button(toolsPage,'Remove bot',half+8,65,half,32,function()app:removeBot();render()end);remove.Name='ShopBotRemove'
+  text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11)
+  for i,entry in ipairs({{'Gear','bag','Bigger Bag'},{'Pet','petbag','Pet Storage'}})do
+   local shown,cap=app:storageValue(entry[1]);local enabled=Defs.HasPass(state,entry[2]);local y=137+(i-1)*50
+   local product;for _,row in ipairs(app:shopRows('Pass'))do if row.key==entry[2]then product=row;break end end
+   if product then app:shopIcon(toolsPage,product,36,UDim2.fromOffset(0,y))end
+   text(toolsPage,entry[3]..' · '..shown..'/'..cap,42,y,width-142,36,11)
+   local use=button(toolsPage,enabled and'ON · Reset'or'Use',width-92,y,92,36,function()app:setStorageUpgrade(entry[1],not enabled);render()end,enabled and blue or surface);use.Name='UseStorage_'..entry[1]
+  end
+  tell('Shop · Bot / Storage');return
+ end
+ local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(app:shopRows(shopFilter))do
-  local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,86)})
+  local storage=row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')
+  local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,storage and 122 or 86)})
   round(item)
   app:shopIcon(item,row,48,UDim2.fromOffset(8,18))
   text(item,row.name,64,2,W-80,36,12);text(item,'R$ '..(infoCache[row.id]and infoCache[row.id].PriceInRobux or row.price),64,42,72,34,12)
   local half=(W-154)/2
   button(item,'Buy',138,42,half,32,function()app:purchase(row.id)end,blue)
   button(item,'Gift',146+half,42,half,32,function()app:openGift(row.gift.key)end,blue)
+  if storage then
+   local active=Defs.HasPass(state,row.key)
+   local use=button(item,active and'Applied'or'Use storage upgrade',64,82,W-80,30,function()app:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true);render()end,active and surface or blue)
+   use.Name='UseStorageUpgrade';use.Interactable=not active
+  end
  end
  tell('Shop · local preview')
 end
 
 local hudRefs={};for _,v in pairs(debug.getupvalues(require(RS.Client.UI).SetHUD))do if type(v)=='table'and v.wave and v.best then hudRefs=v;break end end
 function app:applyHUD(key,value)
- value=math.max(0,math.floor(tonumber(value)or 0));settings.hud[key]=value;save()
+ value=math.max(0,math.floor(tonumber(value)or 0))
+ if key=='gems'or key=='paidGems'then state[key]=value end
+ settings.hud[key]=value;save()
  local targets={};local ref=hudRefs[key];if key=='level'then ref=hudRefs.level end
  if typeof(ref)=='Instance'and ref:IsA('TextLabel')then targets[ref]=key=='wave'and'WAVE '..value or key=='best'and'BEST '..value or Kit.fmt(value)end
  if key=='unitLevel'then for _,n in ipairs(ctx.hud:GetDescendants())do if n:IsA('TextLabel')and n.Text:match('^LV%d+$')then targets[n]='LV'..value end end end
@@ -2023,12 +2122,15 @@ function app:applyHUD(key,value)
   self.hudPinned=self.hudPinned or{};self.hudPinned[n]=t
   self.hudWatch=self.hudWatch or{};if not self.hudWatch[n]then self.hudWatch[n]=n:GetPropertyChangedSignal('Text'):Connect(function()local target=self.hudPinned[n];if target and n.Text~=target then self.hudValues[n]=n.Text;n.Text=target end end);table.insert(self.connections,self.hudWatch[n])end
  end
- assert(count>0,'No visible native HUD target for '..key);tell('Applied '..key..' display');return count
+ assert(count>0,'No visible native HUD target for '..key)
+ if key=='gems'or key=='paidGems'then refreshNative()end
+ tell('Applied '..key..' display');return count
 end
 function app:resetHUD()
  self.hudPinned={};for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end;self.hudValues={}
  local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(RS.Client.UI).Xp,{level=level,xp=real.xp or 0})end
- settings.hud={};save()
+ for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
+ settings.hud={};save();refreshNative()
 end
 local function hudPage()
  local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}

@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.3.2',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.3',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -127,7 +127,10 @@ local function catalogIcon(parent,kind,key,size,position)
   local art=d and(d.art or{img=d.img,icon=d.icon})or{}
   if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
   elseif art.char then ctx.sprite(holder,art.char,art.evo~=false,{skin=false,Size=UDim2.fromScale(1,1)})
-  elseif art.crest then ctx.crestImage(holder,'crest_token',{Size=UDim2.fromScale(1,1)})
+  elseif art.crest then
+   local draw=contextFor('InventoryUI').crestImage
+   if draw then draw(holder,'crest_token',{Size=UDim2.fromScale(1,1)})
+   else Kit.icon(art.icon or'i_bag',holder,size,UDim2.fromOffset(0,0),3)end
   else Kit.icon(art.icon or'i_bag',holder,size,UDim2.fromOffset(0,0),3)end
  end
  return holder
@@ -281,7 +284,8 @@ function app:updateFriendBoost()
 end
 function app:removeBot()
  if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
- self.bot=nil
+ local old=self.bot;self.bot=nil;self.friendPercent=nil
+ if old and self.onBotChanged then self:onBotChanged(old)end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
  localCall('Trade','cancel');tell('Bot removed')
@@ -289,7 +293,11 @@ end
 function app:spawnBot(name)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
  settings.partner=name;settings.botLevel=nil;save()
- self.bot={name=name,id=-100};self:updateFriendBoost()
+ if self.bot then self:removeBot()end
+ self.bot={name=name,id=-100}
+ self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
+ if self.onBotChanged then self:onBotChanged(nil,self.bot)end
+ self:updateFriendBoost()
  if self.joinNotice then self.joinNotice:Destroy()end
  local notice,avatar,label
  local template=self.nativeJoinSource
@@ -312,9 +320,10 @@ function app:spawnBot(name)
  self.joinNotice=notice
  task.spawn(function()
   local ok,id=pcall(P.GetUserIdFromNameAsync,P,name)
-  if ok and app.bot and app.bot.name==name then
-   app.bot.id=id
+  if ok and app.bot and app.bot.name==name and app.joinNotice==notice then
+   app.bot.avatarId=id
    if avatar and avatar.Parent then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..id..'&w=150&h=150'end
+   if app.refreshGiftBot then app:refreshGiftBot()end
   end
  end)
  task.delay(6,function()if notice.Parent then notice:Destroy()end end)
@@ -391,6 +400,7 @@ local function dupePage()
 end
 function app:refreshDupePage()if category=='Dupe'and panel.Visible then render()end end
 local shopFilter='All'
+local shopTools=false
 local function shopPage()
  text(page,'Robux display',0,0,W,16,10)
  local balance=box(page,app:shopBalance(),0,20,W-138,32);balance.Name='RobuxInput'
@@ -404,16 +414,40 @@ local function shopPage()
  for i,key in ipairs(nativeTabs)do button(page,({'Gems','Passes','Bundle','Skins','Colors'})[i],(i-1)*step,104,step-5,28,function()app:openShop(key)end)end
  local filters={'All','Gem','Pass','Bundle'}
  for i,kind in ipairs(filters)do button(page,kind,(i-1)*(W+5)/4,140,(W-15)/4,28,function()shopFilter=kind;render()end,shopFilter==kind and blue or surface)end
- local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-324),Position=UDim2.fromOffset(0,178),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
+ local tools=button(page,shopTools and'Back to products'or'Bot / Storage',0,178,W,30,function()shopTools=not shopTools;render()end,shopTools and blue or surface);tools.Name='ShopToolsToggle'
+ if shopTools then
+  local toolsPage=make('ScrollingFrame',page,{Name='ShopTools',Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.fromOffset(0,244),ScrollBarThickness=4})
+  local width=W-8;local half=(width-8)/2
+  text(toolsPage,'Bot · shared with Trade',0,0,width,20,11)
+  local target=box(toolsPage,settings.partner or'',0,25,width,32);target.Name='ShopBotUsername';target.PlaceholderText='@username'
+  local join=button(toolsPage,'Bot join',0,65,half,32,function()app:spawnBot(target.Text);render()end,blue);join.Name='ShopBotJoin'
+  local remove=button(toolsPage,'Remove bot',half+8,65,half,32,function()app:removeBot();render()end);remove.Name='ShopBotRemove'
+  text(toolsPage,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,101,width,26,11)
+  for i,entry in ipairs({{'Gear','bag','Bigger Bag'},{'Pet','petbag','Pet Storage'}})do
+   local shown,cap=app:storageValue(entry[1]);local enabled=Defs.HasPass(state,entry[2]);local y=137+(i-1)*50
+   local product;for _,row in ipairs(app:shopRows('Pass'))do if row.key==entry[2]then product=row;break end end
+   if product then app:shopIcon(toolsPage,product,36,UDim2.fromOffset(0,y))end
+   text(toolsPage,entry[3]..' · '..shown..'/'..cap,42,y,width-142,36,11)
+   local use=button(toolsPage,enabled and'ON · Reset'or'Use',width-92,y,92,36,function()app:setStorageUpgrade(entry[1],not enabled);render()end,enabled and blue or surface);use.Name='UseStorage_'..entry[1]
+  end
+  tell('Shop · Bot / Storage');return
+ end
+ local list=make('ScrollingFrame',page,{Name='ShopProducts',Size=UDim2.fromOffset(W,panelH-364),Position=UDim2.fromOffset(0,218),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(app:shopRows(shopFilter))do
-  local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,86)})
+  local storage=row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')
+  local item=make('Frame',list,{Name='Product_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,storage and 122 or 86)})
   round(item)
   app:shopIcon(item,row,48,UDim2.fromOffset(8,18))
   text(item,row.name,64,2,W-80,36,12);text(item,'R$ '..(infoCache[row.id]and infoCache[row.id].PriceInRobux or row.price),64,42,72,34,12)
   local half=(W-154)/2
   button(item,'Buy',138,42,half,32,function()app:purchase(row.id)end,blue)
   button(item,'Gift',146+half,42,half,32,function()app:openGift(row.gift.key)end,blue)
+  if storage then
+   local active=Defs.HasPass(state,row.key)
+   local use=button(item,active and'Applied'or'Use storage upgrade',64,82,W-80,30,function()app:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true);render()end,active and surface or blue)
+   use.Name='UseStorageUpgrade';use.Interactable=not active
+  end
  end
  tell('Shop · local preview')
 end

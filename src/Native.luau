@@ -101,6 +101,9 @@ local function contextFor(name)
  c.openRoll=function()tell('Use the local catalog to add copies')end
  c.openCosmetics=function(key)openCosmetics(key)end
  for _,k in ipairs({'hatch','openWbBag','openCrests','openRaid','openRush','buyPass'})do c[k]=function()tell('This action is outside the local catalog')end end
+ c.buyPass=function(key)
+  for _,row in ipairs(app.products or{})do if row.kind=='Pass'and row.key==key then return app:purchase(row.id)end end
+ end
  c.wearSkin=function(key,unit)return localCall('Pet','fskin',key,unit or Defs.FighterSkins[key].char)end
  c.useSecret=function(key)
   local def=Pets.UnitStacks[key];if not def or(state[def.field]or 0)<1 then return end

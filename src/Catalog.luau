@@ -31,6 +31,15 @@ function app:add(kind,key,n)
 end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
+function app:setStorageUpgrade(kind,on)
+ local key=kind=='Gear'and'bag'or kind=='Pet'and'petbag'
+ assert(key,'Unknown storage')
+ state.passOwn=state.passOwn or{}
+ state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
+ save();refreshNative()
+ for node,k in pairs(storageHeaders)do if k==kind and self.paintStorage then self.paintStorage(node,k)end end
+ return self:storageValue(kind)
+end
 function app:storageValue(kind)
  assert(kind=='Pet'or kind=='Gear','Unknown storage')
  local capacity=kind=='Pet'and Pets.Cap(state)or realMeta.BagCap(state)
@@ -74,6 +83,7 @@ local function watchStorage(node)
  end
  paintStorage(node,kind)
 end
+app.paintStorage=paintStorage
 local storageQueue={}
 local storageQueued=false
 table.insert(app.connections,nativeHud.DescendantAdded:Connect(function(node)

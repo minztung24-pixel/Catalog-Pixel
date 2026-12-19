@@ -1,6 +1,8 @@
 local hudRefs={};for _,v in pairs(debug.getupvalues(require(RS.Client.UI).SetHUD))do if type(v)=='table'and v.wave and v.best then hudRefs=v;break end end
 function app:applyHUD(key,value)
- value=math.max(0,math.floor(tonumber(value)or 0));settings.hud[key]=value;save()
+ value=math.max(0,math.floor(tonumber(value)or 0))
+ if key=='gems'or key=='paidGems'then state[key]=value end
+ settings.hud[key]=value;save()
  local targets={};local ref=hudRefs[key];if key=='level'then ref=hudRefs.level end
  if typeof(ref)=='Instance'and ref:IsA('TextLabel')then targets[ref]=key=='wave'and'WAVE '..value or key=='best'and'BEST '..value or Kit.fmt(value)end
  if key=='unitLevel'then for _,n in ipairs(ctx.hud:GetDescendants())do if n:IsA('TextLabel')and n.Text:match('^LV%d+$')then targets[n]='LV'..value end end end
@@ -10,12 +12,15 @@ function app:applyHUD(key,value)
   self.hudPinned=self.hudPinned or{};self.hudPinned[n]=t
   self.hudWatch=self.hudWatch or{};if not self.hudWatch[n]then self.hudWatch[n]=n:GetPropertyChangedSignal('Text'):Connect(function()local target=self.hudPinned[n];if target and n.Text~=target then self.hudValues[n]=n.Text;n.Text=target end end);table.insert(self.connections,self.hudWatch[n])end
  end
- assert(count>0,'No visible native HUD target for '..key);tell('Applied '..key..' display');return count
+ assert(count>0,'No visible native HUD target for '..key)
+ if key=='gems'or key=='paidGems'then refreshNative()end
+ tell('Applied '..key..' display');return count
 end
 function app:resetHUD()
  self.hudPinned={};for n,t in pairs(self.hudValues)do if n.Parent then n.Text=t end end;self.hudValues={}
  local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(RS.Client.UI).Xp,{level=level,xp=real.xp or 0})end
- settings.hud={};save()
+ for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
+ settings.hud={};save();refreshNative()
 end
 local function hudPage()
  local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}

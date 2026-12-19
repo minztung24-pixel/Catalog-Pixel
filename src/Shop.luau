@@ -40,7 +40,44 @@ local fakeMarket={PromptProductPurchaseFinished=connectTracked(finished.Event)}
 function fakeMarket:GetProductInfo(id)return infoOf(id)end
 function fakeMarket:PromptGamePassPurchase(_,id)return app:purchase(id)end
 function fakeMarket:PromptProductPurchase(_,id)return app:purchase(id)end
-shopServices={MarketplaceService=fakeMarket,Players=setmetatable({PlayerAdded=connectTracked(P.PlayerAdded),PlayerRemoving=connectTracked(P.PlayerRemoving)},{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})}
+local botAdded,botRemoved=Instance.new('BindableEvent'),Instance.new('BindableEvent')
+table.insert(app.restoreCallbacks,function()botAdded:Destroy();botRemoved:Destroy()end)
+local function membershipSignal(real,localEvent)
+ return {Connect=function(_,fn)
+  local a=real:Connect(fn);local b=localEvent.Event:Connect(fn)
+  table.insert(app.connections,a);table.insert(app.connections,b)
+  return {Disconnect=function()a:Disconnect();b:Disconnect()end}
+ end}
+end
+local shopPlayers=setmetatable({
+ PlayerAdded=membershipSignal(P.PlayerAdded,botAdded),PlayerRemoving=membershipSignal(P.PlayerRemoving,botRemoved),
+ GetPlayers=function()
+  local list=P:GetPlayers()
+  if app.bot then table.insert(list,app.bot.player)end
+  return list
+ end
+},{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})
+shopServices={MarketplaceService=fakeMarket,Players=shopPlayers}
+function app:refreshGiftBot()
+ local bot=self.bot
+ local window=nativeHud:FindFirstChild('GiftWindow')
+ local row=bot and window and window:FindFirstChild('GiftRow_'..bot.id,true)
+ local avatar=row and row:FindFirstChild('Avatar')
+ if avatar then avatar.Image='rbxthumb://type=AvatarHeadShot&id='..tostring(bot.avatarId or 1)..'&w=48&h=48'end
+end
+function app:giftRecipients()return shopPlayers:GetPlayers()end
+function app:onBotChanged(old,new)
+ if old then
+  old.player.Parent=nil
+  if self.pendingGift and self.pendingGift.target==old.id or self.checkoutGiftTarget==old.id then
+   self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Cancelled'
+   if self.checkout then self.checkout:close(false);self.checkout=nil;self.checkoutGiftTarget=nil end
+  end
+  botRemoved:Fire(old.player)
+ end
+ if new then botAdded:Fire(new.player)end
+ task.defer(function()if not app.dead then app:refreshGiftBot()end end)
+end
 purchaseProxy={Prompt=function(id)return app:purchase(id)end,RealProductId=function(id)return id end}
 function app:shopRows(filter)
  local list={}
@@ -101,14 +138,14 @@ function app:openGift(key)
  initShop()
  local gift=type(key)=='table'and key or shopDefs.GiftByKey[key]
  assert(gift,'Shop gift missing');self.pendingGift=nil;self.giftEpoch=(self.giftEpoch or 0)+1;self.giftPhase='Select';self.lastBanner=nil
- return loadNative('GiftUI').Open(gift)
+ local result=loadNative('GiftUI').Open(gift);self:refreshGiftBot();return result
 end
 function app:shopCall(action,key,target)
  local gift=shopDefs.GiftByKey[key]
  if not gift then return {ok=false,msg='Unknown gift'}end
  initShop()
  local recipient
- for _,p in ipairs(P:GetPlayers())do if p.UserId==target then recipient=p;break end end
+ for _,p in ipairs(shopPlayers:GetPlayers())do if p.UserId==target then recipient=p;break end end
  if action=='pick'or action=='send'then
   if not recipient then return {ok=false,msg='This player is no longer in the server'}end
   local window=nativeHud:FindFirstChild('GiftWindow')
@@ -141,6 +178,7 @@ function app:shopCall(action,key,target)
 end
 local function closePrompt()
  if app.checkout then app.checkout:close(false);app.checkout=nil end
+ app.checkoutGiftTarget=nil
 end
 local function startPrompt(data,completed,onBuy,onCancel)
  closePrompt();app.checkout=RobloxPrompt.open(player.PlayerGui,data,completed,onBuy,onCancel)
@@ -183,6 +221,17 @@ function app:purchase(id)
   table.insert(settings.shopLog,{product=row.key,gift=gift and gift.key,target=gift and gift.target,time=os.time()})
   if #settings.shopLog>50 then table.remove(settings.shopLog,1)end
   self.lastPurchase={id=id,key=row.key,gift=gift};save()
+  if not gift and row.kind=='Pass'and(row.key=='bag'or row.key=='petbag')then
+   self:setStorageUpgrade(row.key=='bag'and'Gear'or'Pet',true)
+  end
+  if not gift and row.kind=='Gem'then
+   state.packs=state.packs or{}
+   local key=tostring(row.id);local purchases=tonumber(state.packs[key])or 0
+   local gained=row.def.gems*(purchases==0 and Defs.FirstPackBonus or 1)
+   state.packs[key]=purchases+1
+   self:applyHUD('paidGems',(state.paidGems or 0)+gained)
+   self.lastPurchase.gems=gained
+  end
   if gift then self.giftPhase='Done'end
   local completed=false
   startPrompt(data,true,function()end,function()
@@ -198,6 +247,7 @@ function app:purchase(id)
   end)
  end
  local prompt=startPrompt(data,false,buy,cancel)
+ self.checkoutGiftTarget=gift and gift.target or nil
  prompt.quote=data
  -- Query only the selected product, rather than firing requests for the full shop.
  if not infoCache[id]then task.spawn(function()

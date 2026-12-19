@@ -1,11 +1,14 @@
 # Catalog Pixel
 
-Version 2.3.2 for Anime Pixel Legends.
+
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.3.2.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.3.lua"))()
 ```
 
+- Shop > Bot / Storage shares one Join/Remove bot with Trade. The bot appears in the native Gift recipient list with @username and avatar; Removing refreshes the list, cancels a pending gift, and removes only its extra 5% display bonus.
+- Bigger Bag and More Pet Storage have Use controls. They enable the native local capacities of 350 Gear slots and 200 Pet slots, persist across reloads and never stack. Reset keeps genuinely owned passes. Buying either for yourself also applies it; gifting does not grant it to the sender.
+- Applied Blue/Paid gems share the HUD and Shop data. Buying Paid Gems adds the native first-purchase bonus once per pack, then the normal amount, and saves both the balance and purchase record. Cancellation grants nothing. These remain local display balances.
 - Purple Full/Mini panel, draggable header and CP logo, P to toggle. Catalog pages contain at most 16 cards to reduce active UI effects.
 - Quantity shortcuts are 1, 10, 20, 50, 70 and 100 for Unit Bag copies and Pet/Gear/Item/Skin. Heroes has only 1 and 5. A shortcut fills and highlights the numeric field; Add/Spawn remains a separate action. Manual entry is retained, chosen values persist, and shortcut clicks do not reset selection scrolling.
 - Dupe rows show native icons and local quantities. Click a row, then Clear selected to remove only that type (for example, all 106 local Abyssal Carapaces). The selected name and count are shown above the button. Clear ALL still clears the whole category; Undo restores the last clear. Genuine server inventory is preserved.
@@ -38,3 +41,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. X restores route
 [2.3.1 validation](validation-2.3.1.json) covers the delayed empty-header case in both Gear and Pet, overflow colors and OFF behavior, exactly four equipped heroes, team changes, stat isolation, click-to-select Dupe cleanup of 106 copies, all cleanup categories, persistence and regression checks. Test settings are restored afterward.
 
 [2.3.2 validation](validation-2.3.2.json) covers quantity shortcuts reaching the existing Add/Spawn actions, manual entry and persistence, both layouts, team X/S grade changes, manual team slots, rapid skin swaps with one visible pet, skin/pet conservation, cold initialization and closing during an in-flight render. Runtime test settings and the temporary slow-load source cache are restored afterward.
+
+[2.3.3 validation](validation-2.3.3.json) covers capacity upgrades and pins, native Gift bot rows and checkout cancellation, synchronized gem balances and first-purchase bonus, reload persistence and the existing regression suites.

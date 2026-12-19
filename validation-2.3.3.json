@@ -1,0 +1,242 @@
+{
+  "version": "2.3.3",
+  "validatedAt": "2026-12-19T06:31:55.264133+00:00",
+  "clientSha256": "7112dffb5d89252e041e66ae42de90f6987b22a0374dda505e37c3fb5ecc3455",
+  "clientBytes": 135542,
+  "focused": {
+    "Removing bot refreshes open Gift and cancels pending checkout": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Upgrades currencies and first purchase record survive reload": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Shop controls work in both layouts and expose both upgrades": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Every item icon renders, including Crest": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Pins clamp against upgraded capacity; native windows agree": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Buying own storage activates it while gifting does not grant to sender": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Native Gift button reaches Checking then local checkout and Sent": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Applied gems synchronize HUD and native Shop": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Storage upgrades use native capacities and do not stack": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Rejoining replaces the shared bot rather than stacking +5%": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Gem purchase grants first bonus once, then base amount; cancel grants nothing": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Removing during Checking cannot open a stale gift": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    },
+    "Bot appears once in native Gift with username and avatar": {
+      "ok": true,
+      "deadAfter": false,
+      "result": "true",
+      "deadBefore": false
+    }
+  },
+  "prior": {
+    "Cold pet initialization has one visible cosmetic, including legacy cleanup": {
+      "ok": true,
+      "result": "true"
+    },
+    "Team slots show icons and names; selected gear replaces one slot for all four": {
+      "ok": true,
+      "result": "true"
+    },
+    "Preset controls fit Mini and Full and retain selection scrolling": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet Gear Item and Skin presets feed the existing Add or Spawn action": {
+      "ok": true,
+      "result": "true"
+    },
+    "Team preset toggles X and S for eight pieces without changing combat stats": {
+      "ok": true,
+      "result": "true"
+    },
+    "Quantities persist and closing during cold render creates no orphan": {
+      "ok": true,
+      "result": "true"
+    },
+    "Vanity toggles and unequip retain a single pet display": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bag presets and Heroes 1/5 update independent fields without spawning": {
+      "ok": true,
+      "result": "true"
+    },
+    "Rapid skin swaps destroy previous view and conserve pets and skins": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "regression": {
+    "Every Shop entry has a native Gift selector": {
+      "ok": true,
+      "result": "24"
+    },
+    "Trade removes outgoing copies and receives incoming items once": {
+      "ok": true,
+      "result": "true"
+    },
+    "All catalogs": {
+      "ok": true,
+      "result": "true"
+    },
+    "Previously captured Bag callback": {
+      "ok": true,
+      "result": "true"
+    },
+    "Persistence and hooks restore": {
+      "ok": true,
+      "result": "true"
+    },
+    "Full and Mini": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bot no level and friend boost": {
+      "ok": true,
+      "result": "true"
+    },
+    "Close disconnects owned listeners": {
+      "ok": true,
+      "result": "0"
+    },
+    "Heroes level and skin": {
+      "ok": true,
+      "result": "true"
+    },
+    "Equip retains spawned pets": {
+      "ok": true,
+      "result": "14"
+    },
+    "Native Gift recipient completes locally": {
+      "ok": true,
+      "result": "true"
+    },
+    "Inventory via game shortcut": {
+      "ok": true,
+      "result": "true"
+    },
+    "Performance avoids hidden refreshes and batches writes": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native Shop Gift all products and checkout": {
+      "ok": true,
+      "result": "24"
+    },
+    "Dupe clear groups restore real items and undo": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet icons have no grade": {
+      "ok": true,
+      "result": "16"
+    },
+    "Pet replaces appearance and keeps combat source": {
+      "ok": true,
+      "result": "true"
+    },
+    "Skin survives native form rebuild": {
+      "ok": true,
+      "result": "true"
+    },
+    "Unit +5 cap hides Apply": {
+      "ok": true,
+      "result": "true"
+    },
+    "Game Pets shortcut": {
+      "ok": true,
+      "result": "true"
+    },
+    "Bot auto ready and completion": {
+      "ok": true,
+      "result": "true"
+    },
+    "Archived toast without live template": {
+      "ok": true,
+      "result": "true"
+    },
+    "Pet skins wear vanity and remove": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gear appearance keeps stats": {
+      "ok": true,
+      "result": "true"
+    },
+    "Silent add": {
+      "ok": true,
+      "result": "3"
+    },
+    "Unit Skin OFF and ON": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "performance": {
+    "catalogPageSize": 16,
+    "hiddenWindowRefreshes": 0,
+    "batchWrites": 1,
+    "batchAdds": 100
+  },
+  "restoredTestSettings": true,
+  "errors": [],
+  "limitations": [
+    "Local display simulation; no real ownership, payment, gift, currency grant or trade.",
+    "Runtime callbacks and native UI inspected; desktop pointer hover and drag sampling remain limited."
+  ]
+}
