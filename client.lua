@@ -1,4 +1,4 @@
--- Anime Pixel Legends local catalog. v2.2.2
+-- Anime Pixel Legends local catalog. v2.3.0
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -34,7 +34,7 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local ctx=assert(findContext(RS.Client.TradeUI),'Wait for the game interface to finish loading')
-local app={version='2.2.2',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.0',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 pcall(function()
  local core=game:GetService('CoreGui')
  local social=core and core:FindFirstChild('SocialContextToast')
@@ -737,7 +737,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     panel.BorderSizePixel=0;panel.ZIndex=2;panel.Active=true
     local corner=Instance.new("UICorner",panel);corner.CornerRadius=UDim.new(0,16)
     local stroke=Instance.new("UIStroke",panel)
-    stroke.Color=Color3.fromRGB(208,217,251);stroke.Transparency=.88;stroke.Thickness=1
+    stroke.Color=Color3.fromRGB(48,50,62);stroke.Transparency=0;stroke.Thickness=1
     local scale=Instance.new("UIScale",panel)
     local function fit()
         local camera=workspace.CurrentCamera
@@ -780,7 +780,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     local title=bold(label("Title",completed and "Purchase completed" or (q.title or "Buy item"),20,16,300,28,24))
     title.TextColor3=Color3.fromRGB(213,215,221)
     local close=button("Close","",404,8,40,40,function()self:cancel()end)
-    close.BackgroundTransparency=1
+    close.BackgroundTransparency=1;close.AutoButtonColor=false
     close.MouseEnter:Connect(function()close.BackgroundColor3=Color3.fromRGB(39,41,48);close.BackgroundTransparency=0 end)
     close.MouseLeave:Connect(function()close.BackgroundTransparency=1 end)
     local closeIcon=symbol("Icon","x",8,8,24)
@@ -790,12 +790,12 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         local result=label("Result",q.resultText,20,124,416,32,18)
         result.TextXAlignment=Enum.TextXAlignment.Center
     else
-        robux("BalanceIcon",308,21,18)
-        local balance=bold(label("Balance",number(q.balance),304,16,94,28,18))
+        robux("BalanceIcon",308,16,28)
+        local balance=bold(label("Balance",number(q.balance),304,14,94,28,18))
         balance.FontFace=Font.new("rbxasset://fonts/families/BuilderSans.json",Enum.FontWeight.Medium)
         balance.TextXAlignment=Enum.TextXAlignment.Right
         local function alignBalance()
-            panel.BalanceIcon.Position=UDim2.fromOffset(398-balance.TextBounds.X-24,18)
+            panel.BalanceIcon.Position=UDim2.fromOffset(398-balance.TextBounds.X-24,14);panel.BalanceIcon.Size=UDim2.fromOffset(18,28);panel.BalanceIcon.TextSize=18
         end
         table.insert(connections,balance:GetPropertyChangedSignal("TextBounds"):Connect(alignBalance))
         alignBalance()
@@ -805,7 +805,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         if q.iconRectOffset then icon.ImageRectOffset=Vector2.new(table.unpack(q.iconRectOffset))end
         if q.iconRectSize then icon.ImageRectSize=Vector2.new(table.unpack(q.iconRectSize))end
         bold(label("Product",q.productName,100,63,336,32,18))
-        robux("PriceIcon",100,97,18)
+        robux("PriceIcon",100,92,28);panel.PriceIcon.Size=UDim2.fromOffset(18,28);panel.PriceIcon.TextSize=18
         local amount=bold(label("Price",number(q.cost),123,92,160,28,18))
         if q.cost~=q.price then
             local old=label("OriginalPrice","<s>"..number(q.price).."</s>",123,92,140,28,15)
@@ -816,14 +816,14 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
             old.RichText=true;old.TextColor3=Color3.fromRGB(150,152,163)
         end
         if q.discountLabel then
-            local row=button("DiscountToggle","",20,220,416,46,function()self:toggleDiscount()end)
+            local row=button("DiscountToggle","",20,146,416,46,function()self:toggleDiscount()end)
             row.BackgroundTransparency=1
             local outline=Instance.new("UIStroke",row);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-            symbol("DiscountIcon","roblox-plus",32,234,18)
-            local saving=bold(label("Discount","Saving",62,220,58,46,15))
-            robux("SavingsIcon",118,234,16)
-            bold(label("SavingsAmount",number(q.price-q.cost).." with Plus",140,220,230,46,15))
-            local arrow=symbol("DiscountArrow","chevron-small-down",384,231,24)
+            symbol("DiscountIcon","roblox-plus",32,160,18)
+            local saving=bold(label("Discount","Saving",62,146,48,46,15))
+            robux("SavingsIcon",114,161,16)
+            bold(label("SavingsAmount",number(q.price-q.cost).." with Plus",136,146,230,46,15))
+            local arrow=symbol("DiscountArrow","chevron-small-down",384,157,24)
             for _,name in ipairs({"DiscountIcon","Discount","SavingsIcon","SavingsAmount","DiscountArrow"})do panel[name].ZIndex=5 end
             local function detail(name,text,value,y,strong)
                 local node=label(name,text,36,y,200,26,15)
@@ -845,12 +845,12 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
                 amount.FontFace=Font.new("rbxasset://fonts/families/BuilderSans.json",strong and Enum.FontWeight.Bold or Enum.FontWeight.Medium)
                 amount.Parent=row;amount.AutomaticSize=Enum.AutomaticSize.X;amount.TextWrapped=false;amount.TextYAlignment=Enum.TextYAlignment.Center;amount.LayoutOrder=3;amount.ZIndex=6
             end
-            detail("DiscountSubtotal","Subtotal",number(q.price),272)
-            detail("DiscountSavings","Roblox Plus","- "..number(q.price-q.cost),306)
-            detail("DiscountTotal","Total",number(q.cost),344,true)
+            detail("DiscountSubtotal","Subtotal",number(q.price),198)
+            detail("DiscountSavings","Roblox Plus","- "..number(q.price-q.cost),232)
+            detail("DiscountTotal","Total",number(q.cost),270,true)
         end
     end
-    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or (q.plusOffer or q.discountLabel)and 118 or 86),416,40,function()
+    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or q.discountLabel and 60 or q.plusOffer and 118 or 86),416,40,function()
         self:activate()
     end)
     if not completed then
@@ -864,6 +864,16 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         gui:SetAttribute("BuyReady",false);gui:SetAttribute("BuyProgress",0)
     end
     primary.Interactable=false;primary.AutoButtonColor=false;primary.Selectable=false
+    local function hover(node,enter,leave)
+        node.AutoButtonColor=false
+        table.insert(connections,node.MouseEnter:Connect(enter))
+        table.insert(connections,node.MouseLeave:Connect(leave))
+    end
+    hover(primary,function()if primary.Interactable then primary.BackgroundColor3=Color3.fromRGB(66,108,255)end end,function()primary.BackgroundColor3=Color3.fromRGB(51,95,255)end)
+    if panel:FindFirstChild("DiscountToggle")then
+        local row=panel.DiscountToggle
+        hover(row,function()row.BackgroundTransparency=0;row.BackgroundColor3=Color3.fromRGB(39,41,48)end,function()row.BackgroundTransparency=1 end)
+    end
     local terms
     if not completed and not q.plusOffer and not q.discountLabel then
         terms=label("Terms","Your payment method will be charged. Roblox <u>Terms of Use</u> apply.",20,height-39,416,24,13)
@@ -872,7 +882,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     end
     if q.plusOffer and not completed then
         local plus=button("PlusOffer","",20,height-66,416,46,function()if q.onPlus then q.onPlus()end end)
-        plus.BackgroundColor3=Color3.fromRGB(32,34,39);plus.BackgroundTransparency=1
+        plus.BackgroundColor3=Color3.fromRGB(32,34,39);plus.BackgroundTransparency=1;plus.AutoButtonColor=false
         local outline=Instance.new("UIStroke",plus);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
         plus.MouseEnter:Connect(function()plus.BackgroundTransparency=0;plus.BackgroundColor3=Color3.fromRGB(39,41,48)end)
         plus.MouseLeave:Connect(function()plus.BackgroundTransparency=1 end)
@@ -895,6 +905,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         expanded=not expanded;gui:SetAttribute("DiscountExpanded",expanded)
         height=expanded and 408 or 286
         panel.Size=UDim2.fromOffset(456,height)
+        primary.Position=UDim2.fromOffset(20,height-60)
         panel.DiscountToggle.Size=UDim2.fromOffset(416,expanded and 168 or 46)
         panel.DiscountArrow.Text=expanded and "chevron-small-up"or "chevron-small-down"
         for _,node in ipairs(discountParts)do node.Visible=expanded end
@@ -951,7 +962,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         panel.GroupTransparency=1-p
         shade.BackgroundTransparency=reducedMotion and .25 or 1-.75*math.clamp(age/.1,0,1)
         local ready=self:ready()and not submitted
-        primary.Interactable=ready;primary.AutoButtonColor=ready;primary.Selectable=ready
+        primary.Interactable=ready;primary.AutoButtonColor=false;primary.Selectable=ready
         if not completed then
             local fraction=math.clamp((age-.3)/2.5,0,1)
             local progress=ready and 1 or fraction*fraction
@@ -973,7 +984,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         primary.Interactable=false;close.Interactable=false
         if Run:IsRunning() and Run:IsClient()then closeHeartbeat=Run.Heartbeat:Connect(function(dt)self:step(dt)end)end
     end
-    table.insert(connections,shade.Activated:Connect(function()self:cancel()end))
+    -- The modal backdrop blocks input; only X, Escape/B and the explicit buttons act.
     self:step(0)
     gui.Parent=playerGui
     return self
@@ -1209,6 +1220,119 @@ end
 table.insert(app.restoreCallbacks,closePrompt)
 app.products=products
 
+-- Reuse native inventory definitions, including resources that are not Pets.Stack entries.
+local itemDefinitions={}
+local unitStackKeys={}
+for _,d in pairs(Pets.UnitStacks)do unitStackKeys[d.key]=true end
+for key,d in pairs(Pets.Stack)do if not unitStackKeys[key]then itemDefinitions[key]=table.clone(d)end end
+local resourceFields={ore='ore',crest='crestTokens',revive='reviveTokens'}
+for _,nativeItem in ipairs(initNative('InventoryUI').Items or{})do
+ local key=nativeItem.id
+ if not unitStackKeys[key]then
+  local d=itemDefinitions[key]
+  if not d and resourceFields[key]then d={field=resourceFields[key]};itemDefinitions[key]=d end
+  if not d and key:match('^scroll_')then
+   for _,scroll in ipairs(require(RS.Shared.Balance).Scrolls)do
+    if key=='scroll_'..scroll.id then d={field='scrolls',subkey=scroll.id};itemDefinitions[key]=d;break end
+   end
+  end
+  if d then d.name=nativeItem.name;d.art=nativeItem.art;d.color=nativeItem.color;d.category=nativeItem.cat end
+ end
+end
+for _,d in pairs(itemDefinitions)do if not table.find(tracked,d.field)then table.insert(tracked,d.field)end end
+-- A saved resource patch must be rebased after the resource fields become tracked.
+app.itemDefinitions=itemDefinitions
+local originalAdd=app.add
+function app:add(kind,key,n)
+ if kind~='Item'then return originalAdd(self,kind,key,n)end
+ local d=assert(itemDefinitions[key],'Item is not in the native inventory catalog')
+ n=amount(n or opts.amount)
+ if d.subkey then state[d.field]=state[d.field]or{};state[d.field][d.subkey]=(state[d.field][d.subkey]or 0)+n
+ else state[d.field]=(state[d.field]or 0)+n end
+ save();tell('Added '..n..' '..d.name);return {}
+end
+settings.storagePins=settings.storagePins or{}
+local storageHeaders=setmetatable({},{__mode='k'})
+function app:storageValue(kind)
+ assert(kind=='Pet'or kind=='Gear','Unknown storage')
+ local capacity=kind=='Pet'and Pets.Cap(state)or realMeta.BagCap(state)
+ local count=0;for _ in pairs(kind=='Pet'and state.petBag or state.gear)do count+=1 end
+ local pin=settings.storagePins[kind]
+ local shown=pin and pin.on and math.clamp(math.floor(tonumber(pin.value)or 0),0,capacity)or count
+ return shown,capacity,count
+end
+local paintingStorage=false
+local function paintStorage(node,kind)
+ if paintingStorage or not node.Parent then return end
+ paintingStorage=true
+ local shown,cap=app:storageValue(kind)
+ if kind=='Pet'then
+  node.Text='PET STORAGE  '..shown..' / '..cap
+  node.TextColor3=shown>=cap and Kit.C.red or Kit.C.white
+ else
+  local warn=realMeta.BagWarn(state)
+  node.Text='BAG '..shown..' / '..cap..(shown>=cap and '  FULL!'or shown>=warn and '  ALMOST FULL!'or '')
+  node.TextColor3=shown>=cap and Kit.C.red or shown>=warn and Kit.C.orange or Kit.C.dim
+ end
+ paintingStorage=false
+end
+local function watchStorage(node)
+ if not node:IsA('TextLabel')or storageHeaders[node]then return end
+ local kind=node.Text:match('^PET STORAGE%s+%d')and'Pet'or node.Text:match('^BAG%s+%d+%s*/')and'Gear'
+ if not kind then return end
+ storageHeaders[node]=kind
+ for _,property in ipairs({'Text','TextColor3'})do
+  table.insert(app.connections,node:GetPropertyChangedSignal(property):Connect(function()paintStorage(node,kind)end))
+ end
+ paintStorage(node,kind)
+end
+local storageQueue={}
+local storageQueued=false
+table.insert(app.connections,nativeHud.DescendantAdded:Connect(function(node)
+ if not node:IsA('TextLabel')then return end
+ table.insert(storageQueue,node)
+ if storageQueued then return end
+ storageQueued=true
+ task.defer(function()
+  storageQueued=false
+  local pending=storageQueue;storageQueue={}
+  if app.dead then return end
+  for _,label in ipairs(pending)do if label.Parent then watchStorage(label)end end
+ end)
+end))
+function app:setStoragePin(kind,on,value)
+ local _,cap=self:storageValue(kind)
+ local pin=settings.storagePins[kind]or{value=math.min(89,cap)}
+ pin.on=on==true
+ if value~=nil then pin.value=math.clamp(math.floor(tonumber(value)or 0),0,cap)end
+ settings.storagePins[kind]=pin;save()
+ for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
+ return self:storageValue(kind)
+end
+function app:setGearPreset(hero,on)
+ assert(state.owned[hero]~=nil,'Choose a hero you own')
+ settings.gearPresets=settings.gearPresets or{}
+ local prior=settings.gearPresets[hero]
+ if on then
+  if prior then return true end
+  local ids={}
+  for _,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do
+   local found
+   for id,g in pairs(state.gear)do if id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id=='X'and not realMeta.Wearer(state,id)then found=id;break end end
+   if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,'X',10)end
+   table.insert(ids,found)
+  end
+  settings.gearPresets[hero]={previous=copied(state.equip[hero]or{'',''}),ids=ids}
+  state.equip[hero]=copied(ids)
+ else
+  if not prior then return false end
+  state.equip[hero]=copied(prior.previous)
+  for i,id in pairs(state.equip[hero])do if id~=''and not state.gear[id]then state.equip[hero][i]=''end end
+  settings.gearPresets[hero]=nil
+ end
+ save();refreshNative();return on==true
+end
+
 local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
 local skinFields={fskin=true,fskinUn=true,skin=true,petSkinOn=true,petSkinHide=true}
 local stackGroups={}
@@ -1217,6 +1341,7 @@ for key,d in pairs(Pets.Stack)do
  if not stackGroups[d.field]then stackGroups[d.field]='Item'end
  if key:match('^psk_')or key:match('^fsk_')then stackGroups[d.field]='Skin'end
 end
+for _,d in pairs(itemDefinitions)do if not stackGroups[d.field]then stackGroups[d.field]='Item'end end
 local function resetField(key)state[key]=copied(baseline[key])end
 local function detachItem(kind,id)
  if kind=='gear'then
@@ -1246,8 +1371,11 @@ function app:dupeRows(group)
   end
  else
   local seen={}
-  for key,d in pairs(Pets.Stack)do if stackGroups[d.field]==group and not seen[d.field]then
-   seen[d.field]=true;put(key,d.name or key,math.max(0,(state[d.field]or 0)-(baseline[d.field]or 0)))
+  for key,d in pairs(itemDefinitions)do if stackGroups[d.field]==group and not seen[d.field..':'..tostring(d.subkey)]then
+   seen[d.field..':'..tostring(d.subkey)]=true
+   local current,original=state[d.field],baseline[d.field]
+   if d.subkey then current=(current or{})[d.subkey];original=(original or{})[d.subkey]end
+   put(key,d.name or key,math.max(0,(current or 0)-(original or 0)))
   end end
   if group=='Skin'then
    for key in pairs(state.fskinUn or{})do if not(baseline.fskinUn or{})[key]then local d=Defs.FighterSkins[key];put(key,d and d.name or key,1)end end
@@ -1264,19 +1392,61 @@ function app:clearGroup(group)
  if group=='Units'then
   for key in pairs(unitFields)do resetField(key)end
   for _,key in ipairs({'team','teams','teamSlot','baseForm','favorite'})do resetField(key)end
+  for hero in pairs(state.equip)do if state.owned[hero]==nil then state.equip[hero]=nil;if settings.gearPresets then settings.gearPresets[hero]=nil end end end
  elseif group=='Pet'then
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
- elseif group=='Gear'then resetField('gear');resetField('equip')
+ elseif group=='Gear'then resetField('gear');resetField('equip');settings.gearPresets={}
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
  save();if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
  tell('Cleared local '..group);return true
 end
+function app:clearType(group,key)
+ syncData();self.undoClear=copied(settings);localCall('Trade','cancel')
+ local function restoreEntry(field,id)
+  state[field]=state[field]or{};state[field][id]=copied((baseline[field]or{})[id])
+ end
+ if group=='Units'then
+  assert(Defs.Chars[key],'Unknown unit')
+  for field in pairs(unitFields)do restoreEntry(field,key)end
+  restoreEntry('equip',key);if settings.gearPresets then settings.gearPresets[key]=nil end
+  local stack=Pets.UnitStacks[key];if stack then resetField(stack.field)end
+  if state.owned[key]==nil then
+   for _,field in ipairs({'team','baseForm','favorite','fskin'})do
+    local t=state[field]
+    if type(t)=='table'then t[key]=nil;for i=#t,1,-1 do if t[i]==key then table.remove(t,i)end end end
+   end
+   for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
+  end
+ elseif group=='Pet'or group=='Gear'then
+  local field=group=='Pet'and'petBag'or'gear'
+  for id,item in pairs(state[field])do
+   if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
+  end
+  if group=='Gear'then
+   for hero,preset in pairs(settings.gearPresets or{})do
+    for _,id in ipairs(preset.ids)do if not state.gear[id]then self:setGearPreset(hero,false);break end end
+   end
+  elseif self.petOverride then updatePetView()end
+ elseif group=='Item'or group=='Skin'then
+  local d=itemDefinitions[key]or itemDefinitions['psk_'..key]
+  if d then if d.subkey then restoreEntry(d.field,d.subkey)else resetField(d.field)end end
+  local skinKey=key:gsub('^fsk_','')
+  local skin=Defs.FighterSkins[skinKey]
+  if skin then restoreEntry('fskinUn',skinKey);restoreEntry('fskin',skin.char)end
+  local petSkin=key:gsub('^psk_','')
+  if Pets.Skins[petSkin]then
+   for id,selectedSkin in pairs(state.petSkinOn or{})do if selectedSkin==petSkin then restoreEntry('petSkinOn',id);restoreEntry('petSkinHide',id)end end
+   if self.petOverride then updatePetView()end
+  end
+ else error('Unknown cleanup group')end
+ save();self:updateUnitVisuals();refreshNative();tell('Cleared local '..key);return true
+end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil
+ local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets)
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
@@ -1368,7 +1538,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.2.2',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.0',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -1408,7 +1578,7 @@ local function rarityName(n,kind)
 end
 local function rows(kindOverride)
  local kind=kindOverride or(category=='Units'and'Units'or subtype)
- local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or kind=='PetSkin'and Pets.Skins or Pets.Stack
+ local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or kind=='PetSkin'and Pets.Skins or itemDefinitions
  local list={}
  for key,def in pairs(defs)do if type(def)=='table'and type(key)=='string'then
   local name=def.name or key
@@ -1418,6 +1588,28 @@ local function rows(kindOverride)
  table.sort(list,function(a,b)if a.rarity~=b.rarity then return a.rarity>b.rarity end;return a.name<b.name end)
  return list
 end
+local function catalogIcon(parent,kind,key,size,position)
+ local holder=make('Frame',parent,{Name='CatalogIcon',BackgroundTransparency=1,Size=UDim2.fromOffset(size,size),Position=position})
+ if kind=='Units'then
+  ctx.sprite(holder,key,Defs.Chars[key].born==true,{skin=Defs.SkinShown(state,key)or false,Size=UDim2.fromScale(1,1)})
+ elseif kind=='Gear'then Kit.gearCell(holder,{t=key,r=Equip.Defs[key].r,l=0,s=Equip.Perfect(key)},{size=size,ZIndex=3})
+ elseif kind=='Pet'then
+  local cell=initNative('PetsUI').Cell(holder,{k=key,s=Pets.CleanRoll(key,{}),st=0},{size=size,ZIndex=3})
+  local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
+ elseif kind=='PetSkin'then
+  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+ else
+  local d=itemDefinitions[key]
+  if not d and Defs.FighterSkins[key]then d=itemDefinitions['fsk_'..key]end
+  local art=d and(d.art or{img=d.img,icon=d.icon})or{}
+  if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+  elseif art.char then ctx.sprite(holder,art.char,art.evo~=false,{skin=false,Size=UDim2.fromScale(1,1)})
+  elseif art.crest then ctx.crestImage(holder,'crest_token',{Size=UDim2.fromScale(1,1)})
+  else Kit.icon(art.icon or'i_bag',holder,size,UDim2.fromOffset(0,0),3)end
+ end
+ return holder
+end
+app.catalogIcon=catalogIcon
 local function selection(parent,row)
  local kind=category=='Units'and'Units'or subtype
  text(parent,row.name,8,3,W-24,24,13)
@@ -1475,11 +1667,37 @@ local function selection(parent,row)
   local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
+  local h,hw=line(1,32)
+  local heroes={};for key in pairs(state.owned)do table.insert(heroes,key)end;table.sort(heroes)
+  opts.presetHero=state.owned[opts.presetHero]~=nil and opts.presetHero or state.team[1]or heroes[1]
+  if opts.presetHero then
+   cycle(h,'Hero',heroes,function()return opts.presetHero end,function(v)opts.presetHero=v;task.defer(render)end,0,hw)
+   local e,ew=line(2,34)
+   local on=settings.gearPresets and settings.gearPresets[opts.presetHero]~=nil
+   local equip=button(e,on and'Equip: ON'or'Equip: OFF',0,0,ew,34,function()app:setGearPreset(opts.presetHero,not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
+   button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
+  end
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
   local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
   local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Item',row.key);refreshNative()end,blue);button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Item',row.key)end)
  end
+ if kind=='Pet'or kind=='Gear'then
+  local pin=settings.storagePins[kind]or{on=false,value=89}
+  local shown,cap,actual=app:storageValue(kind)
+  local p,pw=line(2,50)
+  text(p,'Storage display (0–'..cap..')',0,0,pw,16,10)
+  local value=box(p,pin.value,0,19,pw,30);value.Name='StorageDisplayValue'
+  local function commit()local n=app:setStoragePin(kind,pin.on,value.Text);value.Text=tostring(math.clamp(tonumber(value.Text)or 0,0,cap));return n end
+  value.FocusLost:Connect(commit)
+  local toggle=button(p,pin.on and'Pin: ON'or'Pin: OFF',pw+8,19,pw,30,function()app:setStoragePin(kind,not pin.on,value.Text);render()end,pin.on and blue or nil);toggle.Name='StorageDisplayToggle'
+  local t,tw=line(1,24);text(t,'Shown '..shown..'/'..cap..' · Actual '..actual,0,0,tw,24,10)
+ end
+ local group=kind=='PetSkin'and'Skin'or kind
+ local c,cw=line(2,34)
+ local clear=button(c,'Clear this type',0,0,cw,34,function()app:clearType(group,row.key);render()end,Color3.fromRGB(130,47,70));clear.Name='ClearSelectedType'
+ local all=button(c,'Clear ALL '..group,cw+8,0,cw,34,function()app:clearGroup(group);render()end,Color3.fromRGB(164,47,72));all.Name='ClearCategory'
+ local undo,uw=line(1,30);button(undo,'Undo last clear',0,0,uw,30,function()app:undoClearGroup();render()end)
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
 local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
@@ -1573,8 +1791,11 @@ local function dupePage()
  local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-300),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(rows)do
-  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,40)})
-  round(item);text(item,row.name,8,0,W-90,40,12);text(item,'×'..row.n,W-80,0,65,40,13)
+  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,52)})
+  round(item)
+  local kind=dupeGroup=='Skin'and(Pets.Skins[row.key]and'PetSkin'or'Item')or dupeGroup
+  local ok,err=pcall(catalogIcon,item,kind,row.key,42,UDim2.fromOffset(4,5));if not ok then table.insert(app.errors,tostring(err))end
+  text(item,row.name,54,0,W-139,52,12);text(item,'×'..row.n,W-80,0,65,52,13)
  end
  if #rows==0 then text(list,'No local copies in this group',8,0,W-20,40,12)end
  local y=panelH-214
@@ -1683,17 +1904,11 @@ function render()
   local card=make('Frame',list,{Name='Row_'..row.key,LayoutOrder=index,Size=UDim2.new(1,-7,0,58),BackgroundColor3=selected==row.key and Color3.fromRGB(47,36,77)or surface})
   round(card)
   local ok,err=pcall(function()
-   if category=='Units'then ctx.sprite(card,row.key,row.def.born==true,{skin=Defs.SkinShown(state,row.key)or false,Size=UDim2.fromOffset(46,48),Position=UDim2.fromOffset(3,4)})
-   elseif subtype=='Gear'then Kit.gearCell(card,{t=row.key,r=row.def.r,l=0,s=Equip.Perfect(row.key)},{size=48,ZIndex=3,Position=UDim2.fromOffset(3,5)})
-   elseif subtype=='Pet'then
-    local cell=initNative('PetsUI').Cell(card,{k=row.key,s=Pets.CleanRoll(row.key,{}),st=0},{size=48,ZIndex=3,Position=UDim2.fromOffset(3,5)})
-    local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
-   elseif subtype=='PetSkin'then make('ImageLabel',card,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(Pets.Art('',false,row.key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromOffset(48,48),Position=UDim2.fromOffset(3,5)})
-   else native.Cell(card,'egg',{k=row.key,n=1},{size=48,ZIndex=3})end
+   catalogIcon(card,category=='Units'and'Units'or subtype,row.key,48,UDim2.fromOffset(3,5))
   end)
   if not ok then table.insert(app.errors,'Icon '..row.key..': '..tostring(err))end
   text(card,row.name,58,4,W-146,28,12)
-  local sub=text(card,rarityName(row.rarity,category=='Units'and'Unit'or subtype),58,34,W-146,17,10);sub.TextColor3=muted
+  local sub=text(card,row.rarity>0 and rarityName(row.rarity,category=='Units'and'Unit'or subtype)or(row.def.category or'Inventory'),58,34,W-146,17,10);sub.TextColor3=muted
   button(card,'Select',W-81,12,66,32,function()selected=row.key;render()end,selected==row.key and blue or nil)
  end
  local scroll=scrolls[category..':'..subtype]

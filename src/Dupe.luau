@@ -6,6 +6,7 @@ for key,d in pairs(Pets.Stack)do
  if not stackGroups[d.field]then stackGroups[d.field]='Item'end
  if key:match('^psk_')or key:match('^fsk_')then stackGroups[d.field]='Skin'end
 end
+for _,d in pairs(itemDefinitions)do if not stackGroups[d.field]then stackGroups[d.field]='Item'end end
 local function resetField(key)state[key]=copied(baseline[key])end
 local function detachItem(kind,id)
  if kind=='gear'then
@@ -35,8 +36,11 @@ function app:dupeRows(group)
   end
  else
   local seen={}
-  for key,d in pairs(Pets.Stack)do if stackGroups[d.field]==group and not seen[d.field]then
-   seen[d.field]=true;put(key,d.name or key,math.max(0,(state[d.field]or 0)-(baseline[d.field]or 0)))
+  for key,d in pairs(itemDefinitions)do if stackGroups[d.field]==group and not seen[d.field..':'..tostring(d.subkey)]then
+   seen[d.field..':'..tostring(d.subkey)]=true
+   local current,original=state[d.field],baseline[d.field]
+   if d.subkey then current=(current or{})[d.subkey];original=(original or{})[d.subkey]end
+   put(key,d.name or key,math.max(0,(current or 0)-(original or 0)))
   end end
   if group=='Skin'then
    for key in pairs(state.fskinUn or{})do if not(baseline.fskinUn or{})[key]then local d=Defs.FighterSkins[key];put(key,d and d.name or key,1)end end
@@ -53,19 +57,61 @@ function app:clearGroup(group)
  if group=='Units'then
   for key in pairs(unitFields)do resetField(key)end
   for _,key in ipairs({'team','teams','teamSlot','baseForm','favorite'})do resetField(key)end
+  for hero in pairs(state.equip)do if state.owned[hero]==nil then state.equip[hero]=nil;if settings.gearPresets then settings.gearPresets[hero]=nil end end end
  elseif group=='Pet'then
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
- elseif group=='Gear'then resetField('gear');resetField('equip')
+ elseif group=='Gear'then resetField('gear');resetField('equip');settings.gearPresets={}
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
  for _,field in ipairs({'owned','lv','evo','dupes','gear','equip','petBag','team','fskin','fskinUn'})do state[field]=state[field]or{}end
  save();if self.petOverride then updatePetView()end;self:updateUnitVisuals();refreshNative()
  tell('Cleared local '..group);return true
 end
+function app:clearType(group,key)
+ syncData();self.undoClear=copied(settings);localCall('Trade','cancel')
+ local function restoreEntry(field,id)
+  state[field]=state[field]or{};state[field][id]=copied((baseline[field]or{})[id])
+ end
+ if group=='Units'then
+  assert(Defs.Chars[key],'Unknown unit')
+  for field in pairs(unitFields)do restoreEntry(field,key)end
+  restoreEntry('equip',key);if settings.gearPresets then settings.gearPresets[key]=nil end
+  local stack=Pets.UnitStacks[key];if stack then resetField(stack.field)end
+  if state.owned[key]==nil then
+   for _,field in ipairs({'team','baseForm','favorite','fskin'})do
+    local t=state[field]
+    if type(t)=='table'then t[key]=nil;for i=#t,1,-1 do if t[i]==key then table.remove(t,i)end end end
+   end
+   for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
+  end
+ elseif group=='Pet'or group=='Gear'then
+  local field=group=='Pet'and'petBag'or'gear'
+  for id,item in pairs(state[field])do
+   if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
+  end
+  if group=='Gear'then
+   for hero,preset in pairs(settings.gearPresets or{})do
+    for _,id in ipairs(preset.ids)do if not state.gear[id]then self:setGearPreset(hero,false);break end end
+   end
+  elseif self.petOverride then updatePetView()end
+ elseif group=='Item'or group=='Skin'then
+  local d=itemDefinitions[key]or itemDefinitions['psk_'..key]
+  if d then if d.subkey then restoreEntry(d.field,d.subkey)else resetField(d.field)end end
+  local skinKey=key:gsub('^fsk_','')
+  local skin=Defs.FighterSkins[skinKey]
+  if skin then restoreEntry('fskinUn',skinKey);restoreEntry('fskin',skin.char)end
+  local petSkin=key:gsub('^psk_','')
+  if Pets.Skins[petSkin]then
+   for id,selectedSkin in pairs(state.petSkinOn or{})do if selectedSkin==petSkin then restoreEntry('petSkinOn',id);restoreEntry('petSkinHide',id)end end
+   if self.petOverride then updatePetView()end
+  end
+ else error('Unknown cleanup group')end
+ save();self:updateUnitVisuals();refreshNative();tell('Cleared local '..key);return true
+end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil
+ local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets)
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end

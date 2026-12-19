@@ -60,7 +60,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     panel.BorderSizePixel=0;panel.ZIndex=2;panel.Active=true
     local corner=Instance.new("UICorner",panel);corner.CornerRadius=UDim.new(0,16)
     local stroke=Instance.new("UIStroke",panel)
-    stroke.Color=Color3.fromRGB(208,217,251);stroke.Transparency=.88;stroke.Thickness=1
+    stroke.Color=Color3.fromRGB(48,50,62);stroke.Transparency=0;stroke.Thickness=1
     local scale=Instance.new("UIScale",panel)
     local function fit()
         local camera=workspace.CurrentCamera
@@ -103,7 +103,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     local title=bold(label("Title",completed and "Purchase completed" or (q.title or "Buy item"),20,16,300,28,24))
     title.TextColor3=Color3.fromRGB(213,215,221)
     local close=button("Close","",404,8,40,40,function()self:cancel()end)
-    close.BackgroundTransparency=1
+    close.BackgroundTransparency=1;close.AutoButtonColor=false
     close.MouseEnter:Connect(function()close.BackgroundColor3=Color3.fromRGB(39,41,48);close.BackgroundTransparency=0 end)
     close.MouseLeave:Connect(function()close.BackgroundTransparency=1 end)
     local closeIcon=symbol("Icon","x",8,8,24)
@@ -113,12 +113,12 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         local result=label("Result",q.resultText,20,124,416,32,18)
         result.TextXAlignment=Enum.TextXAlignment.Center
     else
-        robux("BalanceIcon",308,21,18)
-        local balance=bold(label("Balance",number(q.balance),304,16,94,28,18))
+        robux("BalanceIcon",308,16,28)
+        local balance=bold(label("Balance",number(q.balance),304,14,94,28,18))
         balance.FontFace=Font.new("rbxasset://fonts/families/BuilderSans.json",Enum.FontWeight.Medium)
         balance.TextXAlignment=Enum.TextXAlignment.Right
         local function alignBalance()
-            panel.BalanceIcon.Position=UDim2.fromOffset(398-balance.TextBounds.X-24,18)
+            panel.BalanceIcon.Position=UDim2.fromOffset(398-balance.TextBounds.X-24,14);panel.BalanceIcon.Size=UDim2.fromOffset(18,28);panel.BalanceIcon.TextSize=18
         end
         table.insert(connections,balance:GetPropertyChangedSignal("TextBounds"):Connect(alignBalance))
         alignBalance()
@@ -128,7 +128,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         if q.iconRectOffset then icon.ImageRectOffset=Vector2.new(table.unpack(q.iconRectOffset))end
         if q.iconRectSize then icon.ImageRectSize=Vector2.new(table.unpack(q.iconRectSize))end
         bold(label("Product",q.productName,100,63,336,32,18))
-        robux("PriceIcon",100,97,18)
+        robux("PriceIcon",100,92,28);panel.PriceIcon.Size=UDim2.fromOffset(18,28);panel.PriceIcon.TextSize=18
         local amount=bold(label("Price",number(q.cost),123,92,160,28,18))
         if q.cost~=q.price then
             local old=label("OriginalPrice","<s>"..number(q.price).."</s>",123,92,140,28,15)
@@ -139,14 +139,14 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
             old.RichText=true;old.TextColor3=Color3.fromRGB(150,152,163)
         end
         if q.discountLabel then
-            local row=button("DiscountToggle","",20,220,416,46,function()self:toggleDiscount()end)
+            local row=button("DiscountToggle","",20,146,416,46,function()self:toggleDiscount()end)
             row.BackgroundTransparency=1
             local outline=Instance.new("UIStroke",row);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-            symbol("DiscountIcon","roblox-plus",32,234,18)
-            local saving=bold(label("Discount","Saving",62,220,58,46,15))
-            robux("SavingsIcon",118,234,16)
-            bold(label("SavingsAmount",number(q.price-q.cost).." with Plus",140,220,230,46,15))
-            local arrow=symbol("DiscountArrow","chevron-small-down",384,231,24)
+            symbol("DiscountIcon","roblox-plus",32,160,18)
+            local saving=bold(label("Discount","Saving",62,146,48,46,15))
+            robux("SavingsIcon",114,161,16)
+            bold(label("SavingsAmount",number(q.price-q.cost).." with Plus",136,146,230,46,15))
+            local arrow=symbol("DiscountArrow","chevron-small-down",384,157,24)
             for _,name in ipairs({"DiscountIcon","Discount","SavingsIcon","SavingsAmount","DiscountArrow"})do panel[name].ZIndex=5 end
             local function detail(name,text,value,y,strong)
                 local node=label(name,text,36,y,200,26,15)
@@ -168,12 +168,12 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
                 amount.FontFace=Font.new("rbxasset://fonts/families/BuilderSans.json",strong and Enum.FontWeight.Bold or Enum.FontWeight.Medium)
                 amount.Parent=row;amount.AutomaticSize=Enum.AutomaticSize.X;amount.TextWrapped=false;amount.TextYAlignment=Enum.TextYAlignment.Center;amount.LayoutOrder=3;amount.ZIndex=6
             end
-            detail("DiscountSubtotal","Subtotal",number(q.price),272)
-            detail("DiscountSavings","Roblox Plus","- "..number(q.price-q.cost),306)
-            detail("DiscountTotal","Total",number(q.cost),344,true)
+            detail("DiscountSubtotal","Subtotal",number(q.price),198)
+            detail("DiscountSavings","Roblox Plus","- "..number(q.price-q.cost),232)
+            detail("DiscountTotal","Total",number(q.cost),270,true)
         end
     end
-    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or (q.plusOffer or q.discountLabel)and 118 or 86),416,40,function()
+    local primary=button(completed and "OK" or "Buy",completed and "Done" or "Buy",20,height-(completed and 60 or q.discountLabel and 60 or q.plusOffer and 118 or 86),416,40,function()
         self:activate()
     end)
     if not completed then
@@ -187,6 +187,16 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         gui:SetAttribute("BuyReady",false);gui:SetAttribute("BuyProgress",0)
     end
     primary.Interactable=false;primary.AutoButtonColor=false;primary.Selectable=false
+    local function hover(node,enter,leave)
+        node.AutoButtonColor=false
+        table.insert(connections,node.MouseEnter:Connect(enter))
+        table.insert(connections,node.MouseLeave:Connect(leave))
+    end
+    hover(primary,function()if primary.Interactable then primary.BackgroundColor3=Color3.fromRGB(66,108,255)end end,function()primary.BackgroundColor3=Color3.fromRGB(51,95,255)end)
+    if panel:FindFirstChild("DiscountToggle")then
+        local row=panel.DiscountToggle
+        hover(row,function()row.BackgroundTransparency=0;row.BackgroundColor3=Color3.fromRGB(39,41,48)end,function()row.BackgroundTransparency=1 end)
+    end
     local terms
     if not completed and not q.plusOffer and not q.discountLabel then
         terms=label("Terms","Your payment method will be charged. Roblox <u>Terms of Use</u> apply.",20,height-39,416,24,13)
@@ -195,7 +205,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
     end
     if q.plusOffer and not completed then
         local plus=button("PlusOffer","",20,height-66,416,46,function()if q.onPlus then q.onPlus()end end)
-        plus.BackgroundColor3=Color3.fromRGB(32,34,39);plus.BackgroundTransparency=1
+        plus.BackgroundColor3=Color3.fromRGB(32,34,39);plus.BackgroundTransparency=1;plus.AutoButtonColor=false
         local outline=Instance.new("UIStroke",plus);outline.Color=Color3.fromRGB(66,68,82);outline.Transparency=.35;outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
         plus.MouseEnter:Connect(function()plus.BackgroundTransparency=0;plus.BackgroundColor3=Color3.fromRGB(39,41,48)end)
         plus.MouseLeave:Connect(function()plus.BackgroundTransparency=1 end)
@@ -218,6 +228,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         expanded=not expanded;gui:SetAttribute("DiscountExpanded",expanded)
         height=expanded and 408 or 286
         panel.Size=UDim2.fromOffset(456,height)
+        primary.Position=UDim2.fromOffset(20,height-60)
         panel.DiscountToggle.Size=UDim2.fromOffset(416,expanded and 168 or 46)
         panel.DiscountArrow.Text=expanded and "chevron-small-up"or "chevron-small-down"
         for _,node in ipairs(discountParts)do node.Visible=expanded end
@@ -274,7 +285,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         panel.GroupTransparency=1-p
         shade.BackgroundTransparency=reducedMotion and .25 or 1-.75*math.clamp(age/.1,0,1)
         local ready=self:ready()and not submitted
-        primary.Interactable=ready;primary.AutoButtonColor=ready;primary.Selectable=ready
+        primary.Interactable=ready;primary.AutoButtonColor=false;primary.Selectable=ready
         if not completed then
             local fraction=math.clamp((age-.3)/2.5,0,1)
             local progress=ready and 1 or fraction*fraction
@@ -296,7 +307,7 @@ function RobloxPrompt.open(playerGui,data,completed,onBuy,onCancel)
         primary.Interactable=false;close.Interactable=false
         if Run:IsRunning() and Run:IsClient()then closeHeartbeat=Run.Heartbeat:Connect(function(dt)self:step(dt)end)end
     end
-    table.insert(connections,shade.Activated:Connect(function()self:cancel()end))
+    -- The modal backdrop blocks input; only X, Escape/B and the explicit buttons act.
     self:step(0)
     gui.Parent=playerGui
     return self

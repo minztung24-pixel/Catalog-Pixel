@@ -1,17 +1,20 @@
 # Catalog Pixel
 
-Version 2.2.2 for Anime Pixel Legends.
+Version 2.3.0 for Anime Pixel Legends.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.2.2.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/anime-pixel-legends-preview/refs/heads/main/catalog-pixel-2.3.0.lua"))()
 ```
 
 - Purple Full/Mini panel, draggable header and CP logo, P to toggle. Catalog pages contain at most 16 cards to reduce active UI effects.
-- Dupe lists local copies by Units, Pet, Gear, Item and Skin, with per-kind quantities and totals. Clear ALL applies only to the selected group. Undo last clear restores the previous local changes. Genuine server inventory is preserved.
+- Dupe rows show native icons and local quantities. Every selection has Clear this type, Clear ALL for its group, and Undo. Clearing one unit/pet/gear type retains the other types and restores affected display slots. Genuine server inventory is preserved.
+- Pet and Gear have independent storage display pins. ON clamps the chosen numerator to the native capacity and keeps that value while additions continue. Header colors and FULL warnings follow the pinned count. OFF restores the actual count, including overflow. This never removes inventory or limits spawning.
+- Gear offers a hero selector and Equip ON/OFF for the +10 X-grade Golden Dragon Cannon and Abyssal Carapace pair. ON replaces both display slots; OFF restores the prior slots. Existing local copies are reused when available. Open Heroes is available beside this switch, and Gear-to-Heroes navigation is covered by runtime checks.
+- Item uses native Inventory definitions for resources, all three XP scroll sizes and shop vouchers as well as stack items. Unit stack entries stay under Units. Catalog icons do not have a sample ×1 badge. Current runtime definitions yield 45 non-unit item entries, including the newly exposed resources.
 - Successful local trades now remove the exact outgoing gear, pets and item quantities, add incoming copies, clear affected display equipment and save the result. Validation happens before any change, and cancellation does not transfer items.
 - Hero grade caps at +5. Extra Heroes copies cannot leave Apply +1 visible at the cap. Bag copies remain distinct from Heroes copies. Spawn supports levels 1–80.
 - Pet Equip hides the original pet appearance and displays the selected local pet. Combat statistics continue using genuine equipment and pet sources. Unit skins are reapplied through the native form rebuild path, including respawns.
-- Roblox Plus ON/OFF is a local preview. Plus displays the discounted price and original price with a strike-through; 199 becomes 180, saving 19. Its savings row expands into Subtotal, Roblox Plus and Total with a shared right-aligned currency column. Checkout keeps the title Buy item. Insufficient local balance cannot complete a purchase.
+- Roblox Plus ON/OFF is a local preview. Plus displays the discounted price and original price with a strike-through; 199 becomes 180, saving 19. Savings is above Buy and expands into Subtotal, Roblox Plus and Total with a shared right-aligned currency column. Without Plus, the subscription offer is below Buy. Checkout keeps the title Buy item, aligns wallet glyph and amount, and uses explicit hover colors for X, Buy and Plus. The modal backdrop does not activate actions. Insufficient local balance cannot complete a purchase.
 - Gift selection keeps Checking visible before Confirm. Paid Gift shows the completion dialog, then native GIFT SENT only after Done or closing the completion dialog. Closing Gift during Checking cancels the pending selection.
 - Shop cards show native product icons. Robux display has Apply and Reset controls; Apply persists the entered amount for Buy/Gift, and Reset sets the local balance to zero. Join notices always show @username, never DisplayName.
 - Shop and Gift reuse the game's native ShopUI and GiftUI at runtime. All 24 current products have a Gift selector. Buy and Send Gift open a local checkout with the Roblox Plus row and the completion view reused from Catalog Blox Fruits. No real payment or gift is submitted.
@@ -28,3 +31,5 @@ Existing `CatalogPixel-v2-<UserId>.json` settings are retained. X restores route
 [2.2.1 focused validation](validation-2.2.1.json) covers all 24 product icons, balance controls, Buy/Gift deduction, reload persistence and @username join notices.
 
 [2.2.2 focused validation](validation-2.2.2.json) covers checkout sizing and typography, Plus pricing/expansion and amount alignment, Gift stage order, cancellation and insufficient balance. The checkout is reconstructed locally from the supplied reference and the live Roblox prompt; it is not a real CoreGui purchase or subscription.
+
+[2.3.0 validation](validation-2.3.0.json) records focused and regression checks. Native checkout was viewed live at the same resolution for comparison; its protected CoreGui descendants do not expose all layout properties, so this does not claim a pixel-exact CoreGui implementation. Hover callbacks are checked programmatically. All test changes to saved settings are restored afterward.

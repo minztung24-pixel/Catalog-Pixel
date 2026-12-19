@@ -1,0 +1,112 @@
+-- Reuse native inventory definitions, including resources that are not Pets.Stack entries.
+local itemDefinitions={}
+local unitStackKeys={}
+for _,d in pairs(Pets.UnitStacks)do unitStackKeys[d.key]=true end
+for key,d in pairs(Pets.Stack)do if not unitStackKeys[key]then itemDefinitions[key]=table.clone(d)end end
+local resourceFields={ore='ore',crest='crestTokens',revive='reviveTokens'}
+for _,nativeItem in ipairs(initNative('InventoryUI').Items or{})do
+ local key=nativeItem.id
+ if not unitStackKeys[key]then
+  local d=itemDefinitions[key]
+  if not d and resourceFields[key]then d={field=resourceFields[key]};itemDefinitions[key]=d end
+  if not d and key:match('^scroll_')then
+   for _,scroll in ipairs(require(RS.Shared.Balance).Scrolls)do
+    if key=='scroll_'..scroll.id then d={field='scrolls',subkey=scroll.id};itemDefinitions[key]=d;break end
+   end
+  end
+  if d then d.name=nativeItem.name;d.art=nativeItem.art;d.color=nativeItem.color;d.category=nativeItem.cat end
+ end
+end
+for _,d in pairs(itemDefinitions)do if not table.find(tracked,d.field)then table.insert(tracked,d.field)end end
+-- A saved resource patch must be rebased after the resource fields become tracked.
+app.itemDefinitions=itemDefinitions
+local originalAdd=app.add
+function app:add(kind,key,n)
+ if kind~='Item'then return originalAdd(self,kind,key,n)end
+ local d=assert(itemDefinitions[key],'Item is not in the native inventory catalog')
+ n=amount(n or opts.amount)
+ if d.subkey then state[d.field]=state[d.field]or{};state[d.field][d.subkey]=(state[d.field][d.subkey]or 0)+n
+ else state[d.field]=(state[d.field]or 0)+n end
+ save();tell('Added '..n..' '..d.name);return {}
+end
+settings.storagePins=settings.storagePins or{}
+local storageHeaders=setmetatable({},{__mode='k'})
+function app:storageValue(kind)
+ assert(kind=='Pet'or kind=='Gear','Unknown storage')
+ local capacity=kind=='Pet'and Pets.Cap(state)or realMeta.BagCap(state)
+ local count=0;for _ in pairs(kind=='Pet'and state.petBag or state.gear)do count+=1 end
+ local pin=settings.storagePins[kind]
+ local shown=pin and pin.on and math.clamp(math.floor(tonumber(pin.value)or 0),0,capacity)or count
+ return shown,capacity,count
+end
+local paintingStorage=false
+local function paintStorage(node,kind)
+ if paintingStorage or not node.Parent then return end
+ paintingStorage=true
+ local shown,cap=app:storageValue(kind)
+ if kind=='Pet'then
+  node.Text='PET STORAGE  '..shown..' / '..cap
+  node.TextColor3=shown>=cap and Kit.C.red or Kit.C.white
+ else
+  local warn=realMeta.BagWarn(state)
+  node.Text='BAG '..shown..' / '..cap..(shown>=cap and '  FULL!'or shown>=warn and '  ALMOST FULL!'or '')
+  node.TextColor3=shown>=cap and Kit.C.red or shown>=warn and Kit.C.orange or Kit.C.dim
+ end
+ paintingStorage=false
+end
+local function watchStorage(node)
+ if not node:IsA('TextLabel')or storageHeaders[node]then return end
+ local kind=node.Text:match('^PET STORAGE%s+%d')and'Pet'or node.Text:match('^BAG%s+%d+%s*/')and'Gear'
+ if not kind then return end
+ storageHeaders[node]=kind
+ for _,property in ipairs({'Text','TextColor3'})do
+  table.insert(app.connections,node:GetPropertyChangedSignal(property):Connect(function()paintStorage(node,kind)end))
+ end
+ paintStorage(node,kind)
+end
+local storageQueue={}
+local storageQueued=false
+table.insert(app.connections,nativeHud.DescendantAdded:Connect(function(node)
+ if not node:IsA('TextLabel')then return end
+ table.insert(storageQueue,node)
+ if storageQueued then return end
+ storageQueued=true
+ task.defer(function()
+  storageQueued=false
+  local pending=storageQueue;storageQueue={}
+  if app.dead then return end
+  for _,label in ipairs(pending)do if label.Parent then watchStorage(label)end end
+ end)
+end))
+function app:setStoragePin(kind,on,value)
+ local _,cap=self:storageValue(kind)
+ local pin=settings.storagePins[kind]or{value=math.min(89,cap)}
+ pin.on=on==true
+ if value~=nil then pin.value=math.clamp(math.floor(tonumber(value)or 0),0,cap)end
+ settings.storagePins[kind]=pin;save()
+ for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
+ return self:storageValue(kind)
+end
+function app:setGearPreset(hero,on)
+ assert(state.owned[hero]~=nil,'Choose a hero you own')
+ settings.gearPresets=settings.gearPresets or{}
+ local prior=settings.gearPresets[hero]
+ if on then
+  if prior then return true end
+  local ids={}
+  for _,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do
+   local found
+   for id,g in pairs(state.gear)do if id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id=='X'and not realMeta.Wearer(state,id)then found=id;break end end
+   if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,'X',10)end
+   table.insert(ids,found)
+  end
+  settings.gearPresets[hero]={previous=copied(state.equip[hero]or{'',''}),ids=ids}
+  state.equip[hero]=copied(ids)
+ else
+  if not prior then return false end
+  state.equip[hero]=copied(prior.previous)
+  for i,id in pairs(state.equip[hero])do if id~=''and not state.gear[id]then state.equip[hero][i]=''end end
+  settings.gearPresets[hero]=nil
+ end
+ save();refreshNative();return on==true
+end

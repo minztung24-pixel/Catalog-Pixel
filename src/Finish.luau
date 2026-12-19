@@ -38,17 +38,11 @@ function render()
   local card=make('Frame',list,{Name='Row_'..row.key,LayoutOrder=index,Size=UDim2.new(1,-7,0,58),BackgroundColor3=selected==row.key and Color3.fromRGB(47,36,77)or surface})
   round(card)
   local ok,err=pcall(function()
-   if category=='Units'then ctx.sprite(card,row.key,row.def.born==true,{skin=Defs.SkinShown(state,row.key)or false,Size=UDim2.fromOffset(46,48),Position=UDim2.fromOffset(3,4)})
-   elseif subtype=='Gear'then Kit.gearCell(card,{t=row.key,r=row.def.r,l=0,s=Equip.Perfect(row.key)},{size=48,ZIndex=3,Position=UDim2.fromOffset(3,5)})
-   elseif subtype=='Pet'then
-    local cell=initNative('PetsUI').Cell(card,{k=row.key,s=Pets.CleanRoll(row.key,{}),st=0},{size=48,ZIndex=3,Position=UDim2.fromOffset(3,5)})
-    local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
-   elseif subtype=='PetSkin'then make('ImageLabel',card,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(Pets.Art('',false,row.key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromOffset(48,48),Position=UDim2.fromOffset(3,5)})
-   else native.Cell(card,'egg',{k=row.key,n=1},{size=48,ZIndex=3})end
+   catalogIcon(card,category=='Units'and'Units'or subtype,row.key,48,UDim2.fromOffset(3,5))
   end)
   if not ok then table.insert(app.errors,'Icon '..row.key..': '..tostring(err))end
   text(card,row.name,58,4,W-146,28,12)
-  local sub=text(card,rarityName(row.rarity,category=='Units'and'Unit'or subtype),58,34,W-146,17,10);sub.TextColor3=muted
+  local sub=text(card,row.rarity>0 and rarityName(row.rarity,category=='Units'and'Unit'or subtype)or(row.def.category or'Inventory'),58,34,W-146,17,10);sub.TextColor3=muted
   button(card,'Select',W-81,12,66,32,function()selected=row.key;render()end,selected==row.key and blue or nil)
  end
  local scroll=scrolls[category..':'..subtype]

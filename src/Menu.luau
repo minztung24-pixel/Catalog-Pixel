@@ -61,7 +61,7 @@ local function drag(handle,target,onTap)
 end
 local header=make('TextButton',panel,{Name='DragHeader',Text='',BackgroundTransparency=1,Size=UDim2.new(1,-156,0,50)})
 local title=text(header,'Catalog Pixel',12,7,170,22,14)
-local subtitle=text(header,'v2.2.2',12,30,130,14,10);subtitle.TextColor3=muted
+local subtitle=text(header,'v2.3.0',12,30,130,14,10);subtitle.TextColor3=muted
 drag(header,panel)
 local logo=make('TextButton',gui,{Name='FloatingLogo',Text='CP',Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),BackgroundColor3=blue,Size=UDim2.fromOffset(42,42),Position=UDim2.fromScale(.01,.58)})
 round(logo);app.logo=logo
@@ -101,7 +101,7 @@ local function rarityName(n,kind)
 end
 local function rows(kindOverride)
  local kind=kindOverride or(category=='Units'and'Units'or subtype)
- local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or kind=='PetSkin'and Pets.Skins or Pets.Stack
+ local defs=kind=='Units'and Defs.Chars or kind=='Gear'and Equip.Defs or kind=='Pet'and Pets.Defs or kind=='PetSkin'and Pets.Skins or itemDefinitions
  local list={}
  for key,def in pairs(defs)do if type(def)=='table'and type(key)=='string'then
   local name=def.name or key
@@ -111,6 +111,28 @@ local function rows(kindOverride)
  table.sort(list,function(a,b)if a.rarity~=b.rarity then return a.rarity>b.rarity end;return a.name<b.name end)
  return list
 end
+local function catalogIcon(parent,kind,key,size,position)
+ local holder=make('Frame',parent,{Name='CatalogIcon',BackgroundTransparency=1,Size=UDim2.fromOffset(size,size),Position=position})
+ if kind=='Units'then
+  ctx.sprite(holder,key,Defs.Chars[key].born==true,{skin=Defs.SkinShown(state,key)or false,Size=UDim2.fromScale(1,1)})
+ elseif kind=='Gear'then Kit.gearCell(holder,{t=key,r=Equip.Defs[key].r,l=0,s=Equip.Perfect(key)},{size=size,ZIndex=3})
+ elseif kind=='Pet'then
+  local cell=initNative('PetsUI').Cell(holder,{k=key,s=Pets.CleanRoll(key,{}),st=0},{size=size,ZIndex=3})
+  local grade=cell:FindFirstChild('Grade');if grade then grade:Destroy()end
+ elseif kind=='PetSkin'then
+  make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(Pets.Art('',false,key)),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+ else
+  local d=itemDefinitions[key]
+  if not d and Defs.FighterSkins[key]then d=itemDefinitions['fsk_'..key]end
+  local art=d and(d.art or{img=d.img,icon=d.icon})or{}
+  if art.img then make('ImageLabel',holder,{BackgroundTransparency=1,Image=require(RS.Client.Assets).Id(art.img),ScaleType=Enum.ScaleType.Fit,ResampleMode=Enum.ResamplerMode.Pixelated,Size=UDim2.fromScale(1,1)})
+  elseif art.char then ctx.sprite(holder,art.char,art.evo~=false,{skin=false,Size=UDim2.fromScale(1,1)})
+  elseif art.crest then ctx.crestImage(holder,'crest_token',{Size=UDim2.fromScale(1,1)})
+  else Kit.icon(art.icon or'i_bag',holder,size,UDim2.fromOffset(0,0),3)end
+ end
+ return holder
+end
+app.catalogIcon=catalogIcon
 local function selection(parent,row)
  local kind=category=='Units'and'Units'or subtype
  text(parent,row.name,8,3,W-24,24,13)
@@ -168,11 +190,37 @@ local function selection(parent,row)
   local q,qw=line(2,32);cycle(q,'Grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
+  local h,hw=line(1,32)
+  local heroes={};for key in pairs(state.owned)do table.insert(heroes,key)end;table.sort(heroes)
+  opts.presetHero=state.owned[opts.presetHero]~=nil and opts.presetHero or state.team[1]or heroes[1]
+  if opts.presetHero then
+   cycle(h,'Hero',heroes,function()return opts.presetHero end,function(v)opts.presetHero=v;task.defer(render)end,0,hw)
+   local e,ew=line(2,34)
+   local on=settings.gearPresets and settings.gearPresets[opts.presetHero]~=nil
+   local equip=button(e,on and'Equip: ON'or'Equip: OFF',0,0,ew,34,function()app:setGearPreset(opts.presetHero,not on);render()end,on and blue or nil);equip.Name='GearPresetToggle'
+   button(e,'Open Heroes',ew+8,0,ew,34,function()openNative('Units')end)
+  end
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
   local f,w=line(1,50);local commit=edit(f,'Quantity','amount',0,w)
   local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Item',row.key);refreshNative()end,blue);button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Item',row.key)end)
  end
+ if kind=='Pet'or kind=='Gear'then
+  local pin=settings.storagePins[kind]or{on=false,value=89}
+  local shown,cap,actual=app:storageValue(kind)
+  local p,pw=line(2,50)
+  text(p,'Storage display (0–'..cap..')',0,0,pw,16,10)
+  local value=box(p,pin.value,0,19,pw,30);value.Name='StorageDisplayValue'
+  local function commit()local n=app:setStoragePin(kind,pin.on,value.Text);value.Text=tostring(math.clamp(tonumber(value.Text)or 0,0,cap));return n end
+  value.FocusLost:Connect(commit)
+  local toggle=button(p,pin.on and'Pin: ON'or'Pin: OFF',pw+8,19,pw,30,function()app:setStoragePin(kind,not pin.on,value.Text);render()end,pin.on and blue or nil);toggle.Name='StorageDisplayToggle'
+  local t,tw=line(1,24);text(t,'Shown '..shown..'/'..cap..' · Actual '..actual,0,0,tw,24,10)
+ end
+ local group=kind=='PetSkin'and'Skin'or kind
+ local c,cw=line(2,34)
+ local clear=button(c,'Clear this type',0,0,cw,34,function()app:clearType(group,row.key);render()end,Color3.fromRGB(130,47,70));clear.Name='ClearSelectedType'
+ local all=button(c,'Clear ALL '..group,cw+8,0,cw,34,function()app:clearGroup(group);render()end,Color3.fromRGB(164,47,72));all.Name='ClearCategory'
+ local undo,uw=line(1,30);button(undo,'Undo last clear',0,0,uw,30,function()app:undoClearGroup();render()end)
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
 local function friendSource()return ctx.hud:FindFirstChild('FriendBoostChip',true)end
@@ -266,8 +314,11 @@ local function dupePage()
  local list=make('ScrollingFrame',page,{Name='DupeList',Size=UDim2.fromOffset(W,panelH-300),Position=UDim2.fromOffset(0,74),BackgroundTransparency=1,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,row in ipairs(rows)do
-  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,40)})
-  round(item);text(item,row.name,8,0,W-90,40,12);text(item,'×'..row.n,W-80,0,65,40,13)
+  local item=make('Frame',list,{Name='Dupe_'..row.key,LayoutOrder=i,BackgroundColor3=surface,Size=UDim2.new(1,-7,0,52)})
+  round(item)
+  local kind=dupeGroup=='Skin'and(Pets.Skins[row.key]and'PetSkin'or'Item')or dupeGroup
+  local ok,err=pcall(catalogIcon,item,kind,row.key,42,UDim2.fromOffset(4,5));if not ok then table.insert(app.errors,tostring(err))end
+  text(item,row.name,54,0,W-139,52,12);text(item,'×'..row.n,W-80,0,65,52,13)
  end
  if #rows==0 then text(list,'No local copies in this group',8,0,W-20,40,12)end
  local y=panelH-214
