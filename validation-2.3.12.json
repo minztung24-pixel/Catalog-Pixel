@@ -1,0 +1,127 @@
+{
+  "version": "2.3.12",
+  "placeVersion": 912,
+  "validatedAt": "2026-12-20T05:48:40.876732+00:00",
+  "clientSha256": "8442287abb389a7cb06dd5666020a1586e3587e04e860a3e10a291d193183ffa",
+  "clientBytes": 191822,
+  "checks": {
+    "Passes VIP charms and spawns persist after isolated reload": {
+      "ok": true,
+      "result": "true"
+    },
+    "Trade ready automatically completes and deducts actual offers": {
+      "ok": true,
+      "result": "true"
+    },
+    "Individual and all pass toggles with native VIP tiers": {
+      "ok": true,
+      "result": "true"
+    },
+    "Per-hero gear stats apply native HP ATK and restore on OFF": {
+      "ok": true,
+      "result": "4"
+    },
+    "Native autoskip toggle uses local pass and saves preference": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gear shows countdown and native activation effects without stat changes": {
+      "ok": true,
+      "result": "eq_wb_carapace"
+    },
+    "Charm clear removes only that charm and undo restores it": {
+      "ok": true,
+      "result": "true"
+    },
+    "VIP changes native HUD badge and capacities": {
+      "ok": true,
+      "result": "360 -> 450"
+    },
+    "Native Shop price and gift confirmation state": {
+      "ok": true,
+      "result": "vip"
+    },
+    "Native settings opens against local data": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native speed button reaches 3x and restores on OFF": {
+      "ok": true,
+      "result": "true"
+    },
+    "Startup and split catalogs": {
+      "ok": true,
+      "result": "true"
+    },
+    "Manual gear changes only one hero slot and OFF hides all rows": {
+      "ok": true,
+      "result": "4"
+    },
+    "All charm icons use current native artwork": {
+      "ok": true,
+      "result": "33"
+    },
+    "No regression in app errors": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gift completion preserves price and shows native sent state": {
+      "ok": true,
+      "result": "true"
+    },
+    "Speed is hidden behind Shop and restored after close": {
+      "ok": true,
+      "result": "true"
+    },
+    "Trade Heroes shortcut and compact gear target controls work": {
+      "ok": true,
+      "result": "true"
+    },
+    "Actual native Trade picker callbacks add Gear Pet and Item": {
+      "ok": true,
+      "result": "true"
+    },
+    "Unit ON matches Heroes level and grade on battle cards": {
+      "ok": true,
+      "result": "36170"
+    },
+    "Native TAP requires ready signal after countdown expires": {
+      "ok": true,
+      "result": "2"
+    },
+    "Pet and charm replacement hide original and run native skills": {
+      "ok": true,
+      "result": "wish"
+    },
+    "Mini zoom bounds reset Full isolation and saved preferences": {
+      "ok": true,
+      "result": "true"
+    },
+    "Navigation remains usable after spawning": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "catalogs": {
+    "Item": 22,
+    "Charm": 33,
+    "Gear": 168,
+    "Pet": 37,
+    "UnitSkin": 13
+  },
+  "settingsWritesIsolated": true,
+  "userSettingsUnchanged": true,
+  "runtimeErrors": [],
+  "visualChecks": [
+    "Unit/Gear toggles and Equip/Spawn controls viewed in Mini",
+    "Shop opens with no speed overlay covering it",
+    "Physical minus click shrinks Mini from 100% to 90%",
+    "Trade Open Heroes button viewed"
+  ],
+  "limitations": [
+    "All changes remain local previews; no real purchase, gift, trade or server entitlement is submitted.",
+    "Gear HP/ATK and bonus changes are local display previews using native Meta formulas. Battle/server HP and damage remain unchanged.",
+    "3x affects the local presentation clock, not server simulation or rewards.",
+    "Persistence was checked by reloading the script with isolated settings; no game reconnect was forced."
+  ]
+}

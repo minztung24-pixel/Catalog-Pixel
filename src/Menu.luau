@@ -15,7 +15,8 @@ local function resize()
  local width=layout=='Mini'and 340 or 500;panelH=layout=='Mini'and 600 or 650;W=width-24
  panel.Size=UDim2.fromOffset(width,panelH)
  local view=workspace.CurrentCamera.ViewportSize
- scale.Scale=math.min(1,(view.Y-36)/panelH,(view.X-24)/width)
+ local fit=math.min((view.Y-36)/panelH,(view.X-24)/width)
+ scale.Scale=math.min(fit,math.min(1,fit)*(layout=='Mini'and(math.clamp(tonumber(settings.miniZoom)or 100,50,150)/100)or 1))
  local p=panel.Position
  panel.Position=UDim2.fromOffset(math.clamp(p.X.Scale*view.X+p.X.Offset,0,math.max(0,view.X-width*scale.Scale-12)),math.clamp(p.Y.Scale*view.Y+p.Y.Offset,0,math.max(0,view.Y-panelH*scale.Scale-12)))
 end
@@ -80,11 +81,13 @@ local tabNames={'Units','Items','Dupe','Shop','Trade','More'}
 local catalogPages={}
 local function rememberScroll()
  local list=page:FindFirstChild('Catalog');if list then scrolls[app.renderedKey or(category..':'..subtype)]=list.CanvasPosition end
+ local detail=page:FindFirstChild('Selection');if detail then local key=detail:GetAttribute('CatalogPixelScrollKey');if key then scrolls[key]=detail.CanvasPosition end end
 end
 local modeButton
 function app:setLayout(value)
  rememberScroll();layout=value=='Mini'and'Mini'or'Full';settings.layout=layout;save(true);resize()
  self.layout=layout
+ if self.refreshZoom then self.refreshZoom()end
  page.Size=UDim2.fromOffset(W,panelH-130);status.Position=UDim2.fromOffset(12,panelH-24);status.Size=UDim2.fromOffset(W,18)
  modeButton.Text=layout=='Mini'and'Full'or'Mini'
  for i,b in ipairs(tabs)do b.Position=UDim2.fromOffset(12+(i-1)*(W+5)/#tabNames,60);b.Size=UDim2.fromOffset((W-5*(#tabNames-1))/#tabNames,30)end
@@ -94,6 +97,18 @@ modeButton=button(panel,'Mini',0,10,48,32,function()app:setLayout(layout=='Mini'
 modeButton.Position=UDim2.new(1,-150,0,10)
 local hide=button(panel,'P',0,10,40,32,toggle);hide.Position=UDim2.new(1,-96,0,10)
 local exit=button(panel,'X',0,10,36,32,function()app:close()end,Color3.fromRGB(164,47,72));exit.Position=UDim2.new(1,-48,0,10)
+;(function()
+ local row=make('Frame',panel,{Name='MiniZoom',Position=UDim2.fromOffset(94,29),Size=UDim2.fromOffset(90,22),BackgroundTransparency=1})
+ local percent
+ function app:refreshZoom()row.Visible=layout=='Mini';if percent then percent.Text=tostring(settings.miniZoom or 100)..'%'end end
+ function app:setMiniZoom(value)
+  settings.miniZoom=math.clamp(math.floor((tonumber(value)or 100)/10+.5)*10,50,150);save(true);resize();self:refreshZoom();return settings.miniZoom
+ end
+ button(row,'−',0,0,23,22,function()app:setMiniZoom((settings.miniZoom or 100)-10)end).Name='ZoomOut'
+ percent=button(row,'100%',25,0,40,22,function()app:setMiniZoom(100)end);percent.Name='ZoomReset'
+ button(row,'+',67,0,23,22,function()app:setMiniZoom((settings.miniZoom or 100)+10)end).Name='ZoomIn'
+ app:refreshZoom()
+end)()
 table.insert(app.connections,workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(resize))
 local function rarityName(n,kind)
  local info=kind=='Gear'and realMeta.GearRarities[n]or kind=='Pet'and Pets.Rarities[n]or(kind=='PetSkin'or kind=='Charm')and Pets.SkinRarity[n]or(n==6 and Defs.DivineRarity or n==5 and Defs.SecretRarity or Defs.Rarities[n])
@@ -226,22 +241,57 @@ local function selection(parent,row)
   end,blue)
   local o,ow=line(1,34);button(o,'Open Cosmetics',0,0,ow,34,function()openCosmetics(row.def.char)end)
  elseif kind=='Gear'then
+  local mode,mw=line(2,30)
+  button(mode,'Equip',0,0,mw,30,function()app.gearTool='Equip';render()end,app.gearTool~='Spawn'and blue or surface)
+  button(mode,'Spawn',mw+8,0,mw,30,function()app.gearTool='Spawn';render()end,app.gearTool=='Spawn'and blue or surface)
+  if app.gearTool=='Spawn'then
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
   cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
   local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
+  else
   local show,showWidth=line(1,32)
   local display;display=button(show,settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF',0,0,showWidth,32,function()
    app:setGearCards(not settings.showTeamGearCards)
    display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
   end,settings.showTeamGearCards and blue or surface);display.Name='GearCardsToggle'
-  local statRow,statWidth=line(1,32)
+  local statRow,statWidth=line(2,32)
   button(statRow,settings.gearStatPreview and'Gear stats: ON'or'Gear stats: OFF',0,0,statWidth,32,function()app:setGearStatPreview(not settings.gearStatPreview);render()end,settings.gearStatPreview and blue or surface).Name='GearStatsToggle'
-  local hint,hintWidth=line(1,24);text(hint,'Adds gear bonuses to base HP / ATK · OFF resets display',0,0,hintWidth,24,10)
+  button(statRow,settings.unitStatPreview and'Unit stats: ON'or'Unit stats: OFF',statWidth+8,0,statWidth,32,function()app:setUnitStatPreview(not settings.unitStatPreview);render()end,settings.unitStatPreview and blue or surface).Name='UnitStatsToggle'
+  local hint,hintWidth=line(1,24);text(hint,'Unit: level / +5 · Gear: extra bonuses · Local display',0,0,hintWidth,24,10)
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
+  if not table.find(state.team,app.gearHero)then app.gearHero=state.team[1]end
+  for first=1,4,2 do
+   local pick,pw=line(2,34)
+   for offset=0,1 do local hero=state.team[first+offset]
+    if hero and state.owned[hero]~=nil then
+     button(pick,Defs.Chars[hero].name or hero,offset*(pw+8),0,pw,34,function()app.gearHero=hero;render()end,app.gearHero==hero and blue or surface).Name='GearHero_'..hero
+    end
+   end
+  end
+  local hero=app.gearHero
+  if hero and state.owned[hero]~=nil then
+   local header,headerWidth=line(1,24);text(header,Defs.Chars[hero].name..' · choose slot for selected gear',0,0,headerWidth,24,11)
+   local choices,choiceWidth=line(2,80)
+   for slot=1,2 do
+    local id=(state.equip[hero]or{})[slot];local g=id and state.gear[id];local def=g and Equip.Defs[g.t]
+    local cell=make('Frame',choices,{Name='ManualGear_'..hero..'_'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(choiceWidth+8),0),Size=UDim2.fromOffset(choiceWidth,80)})
+    round(cell);if g then catalogIcon(cell,'Gear',g.t,32,UDim2.fromOffset(4,4))end
+    text(cell,'Slot '..slot..' · '..(def and def.name or'Empty'),40,2,choiceWidth-44,40,10)
+    button(cell,'Equip selected',4,48,choiceWidth-8,26,function()app:setHeroGearType(hero,slot,row.key);render()end).Name='AssignSelectedGear'
+   end
+   local shown=app.statsForHero(state,hero);local summary,summaryWidth=line(1,24)
+   text(summary,'Heroes stats · HP '..require(clientModule('Field')).Fmt(shown.hp)..' · ATK '..require(clientModule('Field')).Fmt(shown.atk),0,0,summaryWidth,24,11)
+  end
+  local actions,actionWidth=line(2,32)
+  cycle(actions,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,0,actionWidth).Name='TeamGearGrade'
+  button(actions,'Open Heroes',actionWidth+8,0,actionWidth,32,function()openNative('Units')end)
+  local expand,expandWidth=line(1,30)
+  button(expand,app.gearTeamOptions and'Hide all-team setup'or'All-team setup',0,0,expandWidth,30,function()app.gearTeamOptions=not app.gearTeamOptions;render()end).Name='ExpandTeamGear'
+  if app.gearTeamOptions then
   local slots,slotWidth=line(2,80);slots.Name='TeamGearSlots'
   for slot=1,2 do
    local key=settings.teamGearTypes[slot]
@@ -264,19 +314,9 @@ local function selection(parent,row)
   equip.Interactable=on or teamCount>0
   local grade=cycle(e,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,ew+8,ew);grade.Name='TeamGearGrade'
   button(e,'Open Heroes',2*(ew+8),0,ew,34,function()openNative('Units')end)
-  for index,hero in ipairs(state.team)do if index<=4 and state.owned[hero]~=nil then
-   local header,headerWidth=line(1,22);text(header,(Defs.Chars[hero].name or hero)..' · Manual gear',0,0,headerWidth,22,11)
-   local choices,choiceWidth=line(2,80)
-   for slot=1,2 do
-    local id=(state.equip[hero]or{})[slot];local g=id and state.gear[id];local def=g and Equip.Defs[g.t]
-    local cell=make('Frame',choices,{Name='ManualGear_'..hero..'_'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(choiceWidth+8),0),Size=UDim2.fromOffset(choiceWidth,80)})
-    round(cell)
-    if g then catalogIcon(cell,'Gear',g.t,32,UDim2.fromOffset(4,4))end
-    text(cell,'Slot '..slot..' · '..(def and def.name or'Empty'),40,2,choiceWidth-44,40,10)
-    button(cell,'Use selected',4,48,choiceWidth-8,26,function()app:setHeroGearType(hero,slot,row.key);render()end).Name='AssignSelectedGear'
-   end
-  end end
+  end
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
+  end
  else
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
@@ -425,7 +465,8 @@ local function tradePage()
  text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,245,W,36,11)
  button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
  button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
- button(page,'Open Gear',0,332,W,34,function()openNative('Gear')end)
+ button(page,'Open Gear',0,332,half,34,function()openNative('Gear')end)
+ button(page,'Open Heroes',half+8,332,half,34,function()openNative('Units')end).Name='TradeOpenHeroes'
 end
 
 local dupeGroup='Units'

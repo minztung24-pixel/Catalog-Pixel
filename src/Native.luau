@@ -96,6 +96,7 @@ for _,name in ipairs({'FighterStats','TeamPower','TeamBonusOf','TeamBonuses','Ge
  displayMeta[name]=function(d,...)return realMeta[name](statsData(d),...)end
 end
 app.statsForHero=displayMeta.FighterStats
+app.statPreviewData=statsData
 local function sandboxRequire(module)
  if module==RS.Shared.Net then return fakeNet end
  if module==RS.Shared.Defs and shopDefs then return shopDefs end
@@ -551,5 +552,5 @@ function app:offer(kind,id,theirs,n)
  local item=kind=='gear'and state.gear[id]or kind=='pet'and state.petBag[id]
  if item then item=copied(item);item.id=id;table.insert(tradeState.them[kind=='gear'and'gear'or'pets'],item);tradeState.youReady=false;refreshTrade()end
 end
-app.openNative=openNative;app.refreshNative=refreshNative;app.localCall=localCall;app.tradeState=function()return tradeState end
+app.openNative=openNative;app.closeWindows=closeWindows;app.refreshNative=refreshNative;app.localCall=localCall;app.tradeState=function()return tradeState end
 app.restorePets=restorePets;app.nativeHud=nativeHud;app.initNative=initNative

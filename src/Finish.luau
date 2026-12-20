@@ -53,6 +53,8 @@ function render()
  if chosen then
   local detail=make('ScrollingFrame',page,{Name='Selection',Size=UDim2.fromOffset(W,panelH-130-listH-122),Position=UDim2.fromOffset(0,listH+122),BackgroundColor3=Color3.fromRGB(27,27,41),CanvasSize=UDim2.new(),ScrollBarThickness=4,BorderSizePixel=0})
   round(detail);selection(detail,chosen)
+  local key='detail:'..category..':'..subtype..':'..selected;detail:SetAttribute('CatalogPixelScrollKey',key)
+  if scrolls[key]then detail.CanvasPosition=scrolls[key]end
  end
  tell(#all..' entries · '..layout)
 end

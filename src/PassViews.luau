@@ -11,6 +11,24 @@
   if node:IsA('GuiButton')then task.defer(function()if not app.dead and node.Parent and node.Name=='AutoSkip'then skipButton=node end end)end
  end))
  local function speedEnabled()return Defs.HasPass(state,'speed')end
+ local windows={}
+ local function watchWindow(node)
+  if node:IsA('GuiObject')and node.Name~='HUD'and not windows[node]then
+   windows[node]=true
+   table.insert(app.connections,node:GetPropertyChangedSignal('Visible'):Connect(function()if app.syncPassViews and not app.dead then app:syncPassViews()end end))
+   if speedRoot and node.Visible then speedRoot.Visible=false end
+  end
+ end
+ -- Native windows are tracked by UIKit, including the unmodified game windows.
+ local function speedBlocked()
+  for node in pairs(Kit.isOngoing)do if typeof(node)=='Instance'and node:IsA('GuiObject')and node.Parent and node.Visible then return true end end
+  for node in pairs(require(clientModule('UIKit')).isOngoing)do if typeof(node)=='Instance'and node:IsA('GuiObject')and node.Parent then watchWindow(node);if node.Visible then return true end end end
+  for node in pairs(windows)do if not node.Parent then windows[node]=nil elseif node.Visible then return true end end
+  return app.purchasePrompt~=nil and app.purchasePrompt.Parent~=nil
+ end
+ for _,node in ipairs(nativeHud:GetChildren())do watchWindow(node)end
+ table.insert(app.connections,nativeHud.ChildAdded:Connect(watchWindow))
+ app.speedBlocked=speedBlocked
  local function paintSpeed()
   if not speedRoot then return end
   for _,node in ipairs(speedRoot:GetDescendants())do
@@ -52,7 +70,7 @@
    end
    speedRoot.Activated:Connect(tapSpeed)
    for _,child in ipairs(speedRoot:GetDescendants())do if child:IsA('GuiButton')then child.Activated:Connect(tapSpeed)end end
-   speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible end end)
+   speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible and not speedBlocked()end end)
    setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
   end
   speedRoot.AnchorPoint=Vector2.zero
@@ -60,7 +78,10 @@
   local factor=math.max(.01,(sourceScale and sourceScale.Scale or 1)*speedOwnScale)
   speedScale.Scale=factor
   speedRoot.Size=UDim2.fromOffset(original.AbsoluteSize.X/factor,original.AbsoluteSize.Y/factor)
-  speedRoot.Visible=speedVisible;paintSpeed()
+  local visible=speedVisible and not speedBlocked()
+  local ancestor=original.Parent
+  while ancestor and ancestor~=originalScreen do if ancestor:IsA('GuiObject')and not ancestor.Visible then visible=false;break end;ancestor=ancestor.Parent end
+  speedRoot.Visible=visible;paintSpeed()
  end
  local target=clock.set
  if type(hookfunction)=='function'then

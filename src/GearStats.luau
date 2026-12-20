@@ -4,8 +4,9 @@
  local bars={};local labels={};local values={}
  function app:gearStatsFor(hero,evo)
   local real=ctx.data();local shown=table.clone(real)
+  if settings.unitStatPreview then return realMeta.FighterStats(app.statPreviewData(state),hero),realMeta.FighterStats(real,hero,evo)end
   shown.gear=state.gear;shown.equip=state.equip
-  return realMeta.FighterStats(app.gearStatsData(shown),hero,evo),realMeta.FighterStats(real,hero,evo)
+  return realMeta.FighterStats(settings.gearStatPreview and app.gearStatsData(shown)or real,hero,evo),realMeta.FighterStats(real,hero,evo)
  end
  function app:gearStatSnapshot(view)
   local entry=values[view]
@@ -13,7 +14,7 @@
    local shown,real=self:gearStatsFor(view.key,view.evo)
    entry={shown=shown,real=real};values[view]=entry
   end
-  local ratio=settings.gearStatPreview and entry.shown.hp/math.max(1,entry.real.hp)or 1
+  local ratio=settings.unitStatPreview and entry.shown.hp/math.max(1,view.maxHp or 1)or(settings.gearStatPreview and entry.shown.hp/math.max(1,entry.real.hp)or 1)
   return {hp=math.max(0,view.hp or 0)*ratio,maxHp=math.max(1,view.maxHp or 1)*ratio,atk=entry.shown.atk,ratio=ratio}
  end
  local function restore()
@@ -28,7 +29,7 @@
  local function paint()
   if app.dead then return end
   table.clear(values)
-  if not settings.gearStatPreview then if next(bars)or next(labels)then restore()end;return end
+  if not(settings.gearStatPreview or settings.unitStatPreview)then if next(bars)or next(labels)then restore()end;return end
   local active={}
   for _,descriptor in pairs(app.battleCards())do
    local view=descriptor.v
@@ -38,7 +39,7 @@
     if not entry then
      entry={original=descriptor.hp.set};bars[descriptor]=entry
      entry.wrapper=function(fraction,caption,...)
-      if settings.gearStatPreview and not app.dead then
+      if(settings.gearStatPreview or settings.unitStatPreview)and not app.dead then
        local snap=app:gearStatSnapshot(view);caption=field.Fmt(snap.hp)..' / '..field.Fmt(snap.maxHp)
       end
       return entry.original(fraction,caption,...)
@@ -52,7 +53,7 @@
      if not labels[label]then
       local record={view=view};labels[label]=record
       record.connection=label:GetPropertyChangedSignal('Text'):Connect(function()
-       if record.painting or app.dead or not settings.gearStatPreview then return end
+       if record.painting or app.dead or not(settings.gearStatPreview or settings.unitStatPreview)then return end
        record.painting=true;label.Text=field.Fmt(app:gearStatSnapshot(view).hp);record.painting=false
       end)
      end
@@ -65,6 +66,9 @@
  end
  function app:setGearStatPreview(on)
   settings.gearStatPreview=on==true;save(true);paint();refreshNative();return settings.gearStatPreview
+ end
+ function app:setUnitStatPreview(on)
+  settings.unitStatPreview=on==true;save(true);paint();refreshNative();return settings.unitStatPreview
  end
  local elapsed=0
  table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)elapsed+=dt;if elapsed>=.25 then elapsed=0;paint()end end))
