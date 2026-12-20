@@ -38,6 +38,7 @@ local errorListener=game:GetService('ScriptContext').Error:Connect(function(mess
 end)
 local ok,err=xpcall(function()
  report.phase='Closing previous local preview';flush()
+ if E.CatalogPixelVisualTest then E.CatalogPixelVisualTest:close();E.CatalogPixelVisualTest=nil end
  if E.APLPreview then E.APLPreview:close()end
  original=readfile(path);backup=readfile(path..'.backup')
  isolated[path]=original;isolated[path..'.backup']=backup
@@ -184,7 +185,9 @@ local ok,err=xpcall(function()
   a:setGamePass('speed',true);a:setPreviewSpeed(2)
   local button=assert(a.previewSpeedButton(),'Native speed adapter missing');assert(button.Visible,'Speed button is hidden');fire(button)
   assert(clock.speed==3 and clock.k==3/Defs.DesignSpeed and a.data().speed==3)
-  fire(button);assert(clock.speed==1);fire(button);assert(clock.speed==2)
+  task.wait(.15);fire(button);assert(clock.speed==1);task.wait(.15);fire(button);assert(clock.speed==2)
+  local pad=button:FindFirstChildWhichIsA('GuiButton',true)
+  if pad then task.wait(.15);fire(pad);assert(clock.speed==3,'Native touch overlay did not activate speed')end
   a:setGamePass('speed',false)
   local genuine=require(a.clientModule('UI')).Data()
   if not Defs.HasPass(genuine,'speed')then assert(not a.previewSpeedButton())end
@@ -234,6 +237,21 @@ local ok,err=xpcall(function()
   local after=a.statsForHero(a.data(),hero);assert(before.hp==after.hp and before.atk==after.atk)
   assert(H:JSONEncode(view.gc)==nativeCooldowns and H:JSONEncode(view.gr)==nativeReady,'Native cooldown state mutated')
   a:setGearCards(false);assert(#a.gearCardRows()==0);return key
+ end)
+ check('Manual gear changes only one hero slot and OFF hides all rows',function()
+  a:setTeamGearPreset(true)
+  local hero=a.data().team[1];local before=H:JSONEncode(a.data().equip)
+  local prior={};for key,slots in pairs(a.data().equip)do prior[key]=table.clone(slots)end
+  local id=a:setHeroGearType(hero,2,'eq_wb_carapace')
+  assert(a.data().equip[hero][2]==id and a.data().equip[hero][1]==prior[hero][1])
+  for key,slots in pairs(prior)do if key~=hero then assert(H:JSONEncode(a.data().equip[key])==H:JSONEncode(slots),'Other hero changed')end end
+  a:setTeamGearPreset(false);task.wait(.2)
+  assert(not a.settings.showTeamGearCards and #a.gearCardRows()==0)
+  local checked=0
+  for _,value in pairs(getupvalues(require(a.clientModule('UI')).RebuildCards))do if type(value)=='table'then
+   for _,entry in pairs(value)do if type(entry)=='table'and entry.mine and typeof(entry.gearRow)=='Instance'then assert(not entry.gearRow.Visible,'Native row returned after OFF');checked+=1 end end
+  end end
+  assert(checked>0,'No native hero rows checked');return checked
  end)
  check('Native settings opens against local data',function()
   require(a.clientModule('MoreUI')).OpenSettings();local w=window('Settings')

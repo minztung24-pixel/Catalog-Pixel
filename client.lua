@@ -1836,13 +1836,27 @@ function app:reconcileGearTeam()
 end
 function app:setTeamGearPreset(on)
  settings.teamGearPreset=on==true
+ settings.showTeamGearCards=on==true
  if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
+ if self.updateGearCards then self:updateGearCards()end
  save(true);refreshNative();return settings.teamGearPreset
 end
 function app:setTeamGearPresetGrade(grade)
  assert(grade=='X'or grade=='S','Choose X or S for the team preset')
  settings.teamGearPresetGrade=grade
  self:reconcileGearTeam();save(true);refreshNative();return grade
+end
+function app:setHeroGearType(hero,slot,key)
+ assert(table.find(state.team,hero)and state.owned[hero]~=nil,'Choose a current team hero')
+ assert(slot==1 or slot==2,'Choose slot 1 or 2');assert(Equip.Defs[key],'Unknown gear')
+ local grade=settings.teamGearPresetGrade or'X';local id
+ for candidate,g in pairs(state.gear)do
+  if candidate:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,candidate)then id=candidate;break end
+ end
+ if not id then id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,grade,10)end
+ local result=localCall('Gear','equip',hero,slot,id);assert(result.ok,result.msg)
+ settings.showTeamGearCards=true;save(true);if self.updateGearCards then self:updateGearCards()end
+ return id
 end
 function app:setTeamGearType(slot,key)
  assert(slot==1 or slot==2,'Choose slot 1 or 2')
@@ -1861,6 +1875,7 @@ if app:reconcileGearTeam()then save(true)end
 -- Local ability presentation follows native item definitions and battle-clock time.
 do
  local gearCards={}
+ local nativeRows={}
  local controlled=setmetatable({},{__mode='k'})
  local timers=setmetatable({},{__mode='k'})
  local clock=require(clientModule('BattleClock'))
@@ -1921,12 +1936,16 @@ do
  end
  local function runEffects(payload)
   if not effects then
+   local loaded=loadNative('GearAbilityEffects')
+   if app.dead then return end
+   if effects then effects.Event(payload);return end
    local module=clientModule('GearAbilityEffects')
    local context=nativeConstant(module,function(t)return typeof(rawget(t,'top'))=='Instance'end)
    assert(context and context.top.Parent,'Native gear effects context unavailable')
+   for _,old in ipairs(context.top:GetChildren())do if old.Name=='CatalogPixelGearEffects'and old:GetAttribute('CatalogPixelCosmetic')then old:Destroy()end end
    effectsLayer=make('Frame',context.top,{Name='CatalogPixelGearEffects',BackgroundTransparency=1,Size=UDim2.fromScale(1,1)})
    effectsLayer:SetAttribute('CatalogPixelCosmetic',true)
-   effects=loadNative('GearAbilityEffects');effects.Init({top=effectsLayer})
+   effects=loaded;effects.Init({top=effectsLayer})
   end
   if not app.dead then effects.Event(payload)end
  end
@@ -1958,13 +1977,29 @@ do
  end
  local function release(card,entry)
   if entry.watch then entry.watch:Disconnect()end
-  if entry.native.Parent then entry.native.Visible=entry.visible end
+  if entry.native.Parent then entry.native.Visible=false end
   if entry.root.Parent then entry.root:Destroy()end;gearCards[card]=nil
  end
  function app:updateGearCards()
   if self.dead then return end
+  -- Keep native rows suppressed for this preview session, including OFF.
+  -- Closing the preview restores the latest native visibility request.
+  local descriptors=battleCards()
+  for _,descriptor in pairs(descriptors)do
+   local row=descriptor.gearRow
+   if descriptor.mine and descriptor.v.side=='team'and row and row.Parent then
+    if not nativeRows[row]then
+     local record={visible=row.Visible};nativeRows[row]=record
+     record.watch=row:GetPropertyChangedSignal('Visible'):Connect(function()
+      if row.Visible then record.visible=true;row.Visible=false end
+     end)
+    end
+    row.Visible=false
+   end
+  end
+  for row,record in pairs(nativeRows)do if not row.Parent then record.watch:Disconnect();nativeRows[row]=nil end end
   local active={};table.clear(controlled)
-  if settings.showTeamGearCards then for _,descriptor in pairs(battleCards())do
+  if settings.showTeamGearCards then for _,descriptor in pairs(descriptors)do
    local view=descriptor.v;local card=descriptor.card
    if descriptor.mine and view.side=='team'and view.alive and not view.summon and card.Parent and state.owned[view.key]~=nil then
     controlled[view]=true;active[card]=true;local entry=gearCards[card]
@@ -1973,7 +2008,7 @@ do
      local root=make('Frame',card,{Name='CatalogPixelGearRow',BackgroundTransparency=1,Size=original.Size,Position=original.Position,AnchorPoint=original.AnchorPoint,ZIndex=original.ZIndex})
      root:SetAttribute('CatalogPixelCosmetic',true)
      entry={root=root,native=original,visible=original.Visible,cells={}};gearCards[card]=entry
-     entry.watch=original:GetPropertyChangedSignal('Visible'):Connect(function()if settings.showTeamGearCards and original.Visible then original.Visible=false end end);original.Visible=false
+     original.Visible=false
     end
     entry.root.Position=descriptor.gearRow.Position;entry.root.Size=descriptor.gearRow.Size
     local parts={view.key,tostring(view)}
@@ -2035,10 +2070,11 @@ do
  local elapsed=0
  table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
   elapsed+=dt;if elapsed<.15 then return end;elapsed=0
-  if settings.showTeamGearCards or next(gearCards)then app:updateGearCards()end
+  app:updateGearCards()
  end))
  table.insert(app.restoreCallbacks,function()
   for card,entry in pairs(gearCards)do release(card,entry)end
+  for row,record in pairs(nativeRows)do record.watch:Disconnect();if row.Parent then row.Visible=record.visible end end
   if effectsLayer then effectsLayer:Destroy()end
  end)
  task.defer(function()app:updateGearCards()end)
@@ -2448,11 +2484,24 @@ local function selection(parent,row)
   local on=settings.teamGearPreset==true
   local equip;equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()
    app:setTeamGearPreset(not settings.teamGearPreset)
+   display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
    equip.Text=settings.teamGearPreset and'Equip team: ON'or'Equip team: OFF';equip.BackgroundColor3=settings.teamGearPreset and blue or surface
   end,on and blue or nil);equip.Name='GearPresetToggle'
   equip.Interactable=on or teamCount>0
   local grade=cycle(e,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,ew+8,ew);grade.Name='TeamGearGrade'
   button(e,'Open Heroes',2*(ew+8),0,ew,34,function()openNative('Units')end)
+  for index,hero in ipairs(state.team)do if index<=4 and state.owned[hero]~=nil then
+   local header,headerWidth=line(1,22);text(header,(Defs.Chars[hero].name or hero)..' · Manual gear',0,0,headerWidth,22,11)
+   local choices,choiceWidth=line(2,80)
+   for slot=1,2 do
+    local id=(state.equip[hero]or{})[slot];local g=id and state.gear[id];local def=g and Equip.Defs[g.t]
+    local cell=make('Frame',choices,{Name='ManualGear_'..hero..'_'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(choiceWidth+8),0),Size=UDim2.fromOffset(choiceWidth,80)})
+    round(cell)
+    if g then catalogIcon(cell,'Gear',g.t,32,UDim2.fromOffset(4,4))end
+    text(cell,'Slot '..slot..' · '..(def and def.name or'Empty'),40,2,choiceWidth-44,40,10)
+    button(cell,'Use selected',4,48,choiceWidth-8,26,function()app:setHeroGearType(hero,slot,row.key);render()end).Name='AssignSelectedGear'
+   end
+  end end
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
@@ -2773,7 +2822,7 @@ end
  local clock=require(clientModule('BattleClock'))
  local realSpeed=clock.speed
  local setClock=clock.set
- local speedRoot,speedOriginal,speedVisible,speedWatch,speedInteractable
+ local speedRoot,speedOriginal,speedVisible,speedWatch,speedInteractable,speedOrigin,speedScale,speedOwnScale
  local lastVip
  local skipLabels=setmetatable({},{__mode='k'})
  local skipButton=ctx.hud:FindFirstChild('AutoSkip',true)
@@ -2798,6 +2847,7 @@ end
  local function releaseSpeed()
   if speedWatch then speedWatch:Disconnect();speedWatch=nil end
   if speedRoot then speedRoot:Destroy();speedRoot=nil end
+  if speedOrigin then speedOrigin:Destroy();speedOrigin=nil end
   if speedOriginal and speedOriginal.Parent then speedOriginal.Interactable=speedInteractable end
   speedOriginal=nil;setClock(realSpeed);liveUI.ShowSpeed(realSpeed)
  end
@@ -2808,14 +2858,27 @@ end
   if speedOriginal~=original or not speedRoot or not speedRoot.Parent then
    if speedOriginal then releaseSpeed()end
    speedOriginal=original;speedVisible=original.Visible;speedInteractable=original.Interactable
-   speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=original.Parent
-   speedRoot.ZIndex=original.ZIndex+1;original.Interactable=false
+   speedOrigin=make('Frame',gui,{Name='CatalogPixelSpeedOrigin',BackgroundTransparency=1,Size=UDim2.new()})
+   speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=gui
+   speedScale=speedRoot:FindFirstChildOfClass('UIScale');speedOwnScale=speedScale and speedScale.Scale or 1
+   if not speedScale then speedScale=make('UIScale',speedRoot,{Scale=1})end
+   speedRoot.ZIndex=0;original.Interactable=false
    speedRoot:SetAttribute('CatalogPixelCosmetic',true)
-   speedRoot.Activated:Connect(function()app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)end)
+   local lastTap=-math.huge
+   local function tapSpeed()
+    if os.clock()-lastTap<.12 then return end;lastTap=os.clock()
+    app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)
+   end
+   speedRoot.Activated:Connect(tapSpeed)
+   for _,child in ipairs(speedRoot:GetDescendants())do if child:IsA('GuiButton')then child.Activated:Connect(tapSpeed)end end
    speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible end end)
    setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
   end
-  speedRoot.Position=original.Position;speedRoot.Size=original.Size;speedRoot.AnchorPoint=original.AnchorPoint
+  speedRoot.AnchorPoint=Vector2.zero
+  speedRoot.Position=UDim2.fromOffset(original.AbsolutePosition.X-speedOrigin.AbsolutePosition.X,original.AbsolutePosition.Y-speedOrigin.AbsolutePosition.Y)
+  local factor=math.max(.01,(sourceScale and sourceScale.Scale or 1)*speedOwnScale)
+  speedScale.Scale=factor
+  speedRoot.Size=UDim2.fromOffset(original.AbsoluteSize.X/factor,original.AbsoluteSize.Y/factor)
   speedRoot.Visible=speedVisible;paintSpeed()
  end
  local target=clock.set

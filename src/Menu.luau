@@ -255,11 +255,24 @@ local function selection(parent,row)
   local on=settings.teamGearPreset==true
   local equip;equip=button(e,on and'Equip team: ON'or'Equip team: OFF',0,0,ew,34,function()
    app:setTeamGearPreset(not settings.teamGearPreset)
+   display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
    equip.Text=settings.teamGearPreset and'Equip team: ON'or'Equip team: OFF';equip.BackgroundColor3=settings.teamGearPreset and blue or surface
   end,on and blue or nil);equip.Name='GearPresetToggle'
   equip.Interactable=on or teamCount>0
   local grade=cycle(e,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,ew+8,ew);grade.Name='TeamGearGrade'
   button(e,'Open Heroes',2*(ew+8),0,ew,34,function()openNative('Units')end)
+  for index,hero in ipairs(state.team)do if index<=4 and state.owned[hero]~=nil then
+   local header,headerWidth=line(1,22);text(header,(Defs.Chars[hero].name or hero)..' · Manual gear',0,0,headerWidth,22,11)
+   local choices,choiceWidth=line(2,80)
+   for slot=1,2 do
+    local id=(state.equip[hero]or{})[slot];local g=id and state.gear[id];local def=g and Equip.Defs[g.t]
+    local cell=make('Frame',choices,{Name='ManualGear_'..hero..'_'..slot,BackgroundColor3=surface,Position=UDim2.fromOffset((slot-1)*(choiceWidth+8),0),Size=UDim2.fromOffset(choiceWidth,80)})
+    round(cell)
+    if g then catalogIcon(cell,'Gear',g.t,32,UDim2.fromOffset(4,4))end
+    text(cell,'Slot '..slot..' · '..(def and def.name or'Empty'),40,2,choiceWidth-44,40,10)
+    button(cell,'Use selected',4,48,choiceWidth-8,26,function()app:setHeroGearType(hero,slot,row.key);render()end).Name='AssignSelectedGear'
+   end
+  end end
   local n,nw=line(1,34);text(n,'Equip changes the displayed slot. Current combat stats stay unchanged.',0,0,nw,34,11)
  else
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)

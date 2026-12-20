@@ -1,6 +1,7 @@
 -- Local ability presentation follows native item definitions and battle-clock time.
 do
  local gearCards={}
+ local nativeRows={}
  local controlled=setmetatable({},{__mode='k'})
  local timers=setmetatable({},{__mode='k'})
  local clock=require(clientModule('BattleClock'))
@@ -61,12 +62,16 @@ do
  end
  local function runEffects(payload)
   if not effects then
+   local loaded=loadNative('GearAbilityEffects')
+   if app.dead then return end
+   if effects then effects.Event(payload);return end
    local module=clientModule('GearAbilityEffects')
    local context=nativeConstant(module,function(t)return typeof(rawget(t,'top'))=='Instance'end)
    assert(context and context.top.Parent,'Native gear effects context unavailable')
+   for _,old in ipairs(context.top:GetChildren())do if old.Name=='CatalogPixelGearEffects'and old:GetAttribute('CatalogPixelCosmetic')then old:Destroy()end end
    effectsLayer=make('Frame',context.top,{Name='CatalogPixelGearEffects',BackgroundTransparency=1,Size=UDim2.fromScale(1,1)})
    effectsLayer:SetAttribute('CatalogPixelCosmetic',true)
-   effects=loadNative('GearAbilityEffects');effects.Init({top=effectsLayer})
+   effects=loaded;effects.Init({top=effectsLayer})
   end
   if not app.dead then effects.Event(payload)end
  end
@@ -98,13 +103,29 @@ do
  end
  local function release(card,entry)
   if entry.watch then entry.watch:Disconnect()end
-  if entry.native.Parent then entry.native.Visible=entry.visible end
+  if entry.native.Parent then entry.native.Visible=false end
   if entry.root.Parent then entry.root:Destroy()end;gearCards[card]=nil
  end
  function app:updateGearCards()
   if self.dead then return end
+  -- Keep native rows suppressed for this preview session, including OFF.
+  -- Closing the preview restores the latest native visibility request.
+  local descriptors=battleCards()
+  for _,descriptor in pairs(descriptors)do
+   local row=descriptor.gearRow
+   if descriptor.mine and descriptor.v.side=='team'and row and row.Parent then
+    if not nativeRows[row]then
+     local record={visible=row.Visible};nativeRows[row]=record
+     record.watch=row:GetPropertyChangedSignal('Visible'):Connect(function()
+      if row.Visible then record.visible=true;row.Visible=false end
+     end)
+    end
+    row.Visible=false
+   end
+  end
+  for row,record in pairs(nativeRows)do if not row.Parent then record.watch:Disconnect();nativeRows[row]=nil end end
   local active={};table.clear(controlled)
-  if settings.showTeamGearCards then for _,descriptor in pairs(battleCards())do
+  if settings.showTeamGearCards then for _,descriptor in pairs(descriptors)do
    local view=descriptor.v;local card=descriptor.card
    if descriptor.mine and view.side=='team'and view.alive and not view.summon and card.Parent and state.owned[view.key]~=nil then
     controlled[view]=true;active[card]=true;local entry=gearCards[card]
@@ -113,7 +134,7 @@ do
      local root=make('Frame',card,{Name='CatalogPixelGearRow',BackgroundTransparency=1,Size=original.Size,Position=original.Position,AnchorPoint=original.AnchorPoint,ZIndex=original.ZIndex})
      root:SetAttribute('CatalogPixelCosmetic',true)
      entry={root=root,native=original,visible=original.Visible,cells={}};gearCards[card]=entry
-     entry.watch=original:GetPropertyChangedSignal('Visible'):Connect(function()if settings.showTeamGearCards and original.Visible then original.Visible=false end end);original.Visible=false
+     original.Visible=false
     end
     entry.root.Position=descriptor.gearRow.Position;entry.root.Size=descriptor.gearRow.Size
     local parts={view.key,tostring(view)}
@@ -175,10 +196,11 @@ do
  local elapsed=0
  table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
   elapsed+=dt;if elapsed<.15 then return end;elapsed=0
-  if settings.showTeamGearCards or next(gearCards)then app:updateGearCards()end
+  app:updateGearCards()
  end))
  table.insert(app.restoreCallbacks,function()
   for card,entry in pairs(gearCards)do release(card,entry)end
+  for row,record in pairs(nativeRows)do record.watch:Disconnect();if row.Parent then row.Visible=record.visible end end
   if effectsLayer then effectsLayer:Destroy()end
  end)
  task.defer(function()app:updateGearCards()end)

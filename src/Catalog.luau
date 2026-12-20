@@ -202,13 +202,27 @@ function app:reconcileGearTeam()
 end
 function app:setTeamGearPreset(on)
  settings.teamGearPreset=on==true
+ settings.showTeamGearCards=on==true
  if on then self:reconcileGearTeam()else self:releaseTeamGearPreset()end
+ if self.updateGearCards then self:updateGearCards()end
  save(true);refreshNative();return settings.teamGearPreset
 end
 function app:setTeamGearPresetGrade(grade)
  assert(grade=='X'or grade=='S','Choose X or S for the team preset')
  settings.teamGearPresetGrade=grade
  self:reconcileGearTeam();save(true);refreshNative();return grade
+end
+function app:setHeroGearType(hero,slot,key)
+ assert(table.find(state.team,hero)and state.owned[hero]~=nil,'Choose a current team hero')
+ assert(slot==1 or slot==2,'Choose slot 1 or 2');assert(Equip.Defs[key],'Unknown gear')
+ local grade=settings.teamGearPresetGrade or'X';local id
+ for candidate,g in pairs(state.gear)do
+  if candidate:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,candidate)then id=candidate;break end
+ end
+ if not id then id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,grade,10)end
+ local result=localCall('Gear','equip',hero,slot,id);assert(result.ok,result.msg)
+ settings.showTeamGearCards=true;save(true);if self.updateGearCards then self:updateGearCards()end
+ return id
 end
 function app:setTeamGearType(slot,key)
  assert(slot==1 or slot==2,'Choose slot 1 or 2')

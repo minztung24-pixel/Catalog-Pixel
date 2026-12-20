@@ -1,9 +1,9 @@
 {
   "version": "2.3.10",
   "placeVersion": 912,
-  "validatedAt": "2026-12-19T23:15:45.623668+00:00",
-  "clientSha256": "298df84dc240538db4ed4bea2f5a2f01d6b380b2d6a404563a57687417128019",
-  "clientBytes": 177494,
+  "validatedAt": "2026-12-20T03:55:43.276901+00:00",
+  "clientSha256": "1c4fc741e77ffeb0b4c06105e531c517111ec59259af8cc829408bcd8e76a819",
+  "clientBytes": 181248,
   "checks": {
     "Passes VIP charms and spawns persist after isolated reload": {
       "ok": true,
@@ -49,6 +49,10 @@
       "ok": true,
       "result": "true"
     },
+    "Manual gear changes only one hero slot and OFF hides all rows": {
+      "ok": true,
+      "result": "4"
+    },
     "All charm icons use current native artwork": {
       "ok": true,
       "result": "33"
@@ -85,7 +89,8 @@
   "userSettingsUnchanged": true,
   "runtimeErrors": [],
   "visualChecks": [
-    "Native VIP HUD frame and gear countdown viewed in live game"
+    "Native VIP HUD frame and gear countdown viewed in live game",
+    "Physical mouse click cycles the visible speed button from 3x to 1x"
   ],
   "limitations": [
     "All changes remain local previews; no real purchase, gift, trade or server entitlement is submitted.",

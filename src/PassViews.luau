@@ -3,7 +3,7 @@
  local clock=require(clientModule('BattleClock'))
  local realSpeed=clock.speed
  local setClock=clock.set
- local speedRoot,speedOriginal,speedVisible,speedWatch,speedInteractable
+ local speedRoot,speedOriginal,speedVisible,speedWatch,speedInteractable,speedOrigin,speedScale,speedOwnScale
  local lastVip
  local skipLabels=setmetatable({},{__mode='k'})
  local skipButton=ctx.hud:FindFirstChild('AutoSkip',true)
@@ -28,6 +28,7 @@
  local function releaseSpeed()
   if speedWatch then speedWatch:Disconnect();speedWatch=nil end
   if speedRoot then speedRoot:Destroy();speedRoot=nil end
+  if speedOrigin then speedOrigin:Destroy();speedOrigin=nil end
   if speedOriginal and speedOriginal.Parent then speedOriginal.Interactable=speedInteractable end
   speedOriginal=nil;setClock(realSpeed);liveUI.ShowSpeed(realSpeed)
  end
@@ -38,14 +39,27 @@
   if speedOriginal~=original or not speedRoot or not speedRoot.Parent then
    if speedOriginal then releaseSpeed()end
    speedOriginal=original;speedVisible=original.Visible;speedInteractable=original.Interactable
-   speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=original.Parent
-   speedRoot.ZIndex=original.ZIndex+1;original.Interactable=false
+   speedOrigin=make('Frame',gui,{Name='CatalogPixelSpeedOrigin',BackgroundTransparency=1,Size=UDim2.new()})
+   speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=gui
+   speedScale=speedRoot:FindFirstChildOfClass('UIScale');speedOwnScale=speedScale and speedScale.Scale or 1
+   if not speedScale then speedScale=make('UIScale',speedRoot,{Scale=1})end
+   speedRoot.ZIndex=0;original.Interactable=false
    speedRoot:SetAttribute('CatalogPixelCosmetic',true)
-   speedRoot.Activated:Connect(function()app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)end)
+   local lastTap=-math.huge
+   local function tapSpeed()
+    if os.clock()-lastTap<.12 then return end;lastTap=os.clock()
+    app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)
+   end
+   speedRoot.Activated:Connect(tapSpeed)
+   for _,child in ipairs(speedRoot:GetDescendants())do if child:IsA('GuiButton')then child.Activated:Connect(tapSpeed)end end
    speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible end end)
    setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
   end
-  speedRoot.Position=original.Position;speedRoot.Size=original.Size;speedRoot.AnchorPoint=original.AnchorPoint
+  speedRoot.AnchorPoint=Vector2.zero
+  speedRoot.Position=UDim2.fromOffset(original.AbsolutePosition.X-speedOrigin.AbsolutePosition.X,original.AbsolutePosition.Y-speedOrigin.AbsolutePosition.Y)
+  local factor=math.max(.01,(sourceScale and sourceScale.Scale or 1)*speedOwnScale)
+  speedScale.Scale=factor
+  speedRoot.Size=UDim2.fromOffset(original.AbsoluteSize.X/factor,original.AbsoluteSize.Y/factor)
   speedRoot.Visible=speedVisible;paintSpeed()
  end
  local target=clock.set

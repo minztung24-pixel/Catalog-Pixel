@@ -13,7 +13,7 @@ validation={
  'clientSha256':hashlib.sha256(source).hexdigest(),'clientBytes':len(source),
  'checks':report['checks'],'catalogs':report['catalogs'],
  'settingsWritesIsolated':True,'userSettingsUnchanged':True,'runtimeErrors':[],
- 'visualChecks':['Native VIP HUD frame and gear countdown viewed in live game'],
+ 'visualChecks':['Native VIP HUD frame and gear countdown viewed in live game','Physical mouse click cycles the visible speed button from 3x to 1x'],
  'limitations':['All changes remain local previews; no real purchase, gift, trade or server entitlement is submitted.',
  'Gear effects were verified with Abyssal Carapace; native metadata drives other items. No real damage or buffs are granted.',
  '3x affects the local presentation clock, not server simulation or rewards.',
