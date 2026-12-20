@@ -1,0 +1,15 @@
+{
+  "version": "2.3.10",
+  "clientBytes": 181248,
+  "coldCache": true,
+  "publicClientMatchesTested": true,
+  "settingsLoaded": true,
+  "savedCopiesPreserved": true,
+  "runtimeErrors": [],
+  "physicalChecks": [
+    "Manual slot controls viewed for individual heroes",
+    "Equip team ON shows four gear rows with cooldowns",
+    "Equip team OFF hides preview and native gear rows"
+  ],
+  "clientRevision": "f402c5b1bd07428fa07bae7a2c79b90e565b2b88"
+}
