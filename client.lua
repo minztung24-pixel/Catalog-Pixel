@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.12
+-- Catalog Pixel local catalog. v2.3.13
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -55,7 +55,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.12',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.13',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -226,6 +226,9 @@ local function rollPet(key,grade,stars,shiny,form)
  local q=lo+(hi-lo)*(.12+math.random()*.76)
  local stats=Pets.NewRoll(key,function()return q end)
  local sh
+ if not def.shinyForms then
+  if form=='Normal'then shiny=false elseif form=='Shiny'then shiny=true elseif form=='Random'then shiny=math.random(2)==2 end
+ end
  if shiny and def.canShiny then
   local selectedForm=def.shinyForms and(form=='Random'and math.random(def.shinyForms)or math.clamp(tonumber(form)or 1,1,def.shinyForms))or true
   sh=Pets.ShOfForm(selectedForm)
@@ -254,7 +257,7 @@ function app:add(kind,key,n)
   for _=1,n do local id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,opts.quality,opts.gearLevel);table.insert(ids,id)end
  elseif kind=='Pet'then
   for _=1,n do
-   local item=rollPet(key,opts.quality,opts.stars,opts.shiny,opts.form)
+   local item=rollPet(key,opts.quality,opts.stars,opts.shiny,Pets.Defs[key].shinyForms and opts.form or(opts.petColors or{})[key])
    local temporary=Pets.Add(state,key,item.s,item.st,item.sh)
    local id='CP_PET_'..H:GenerateGUID(false);state.petBag[id]=state.petBag[temporary];state.petBag[temporary]=nil;table.insert(ids,id)
   end
@@ -931,11 +934,13 @@ local function buildCosmetics()
  cosmetics=f();return cosmetics
 end
 openCosmetics=function(key)syncData();buildCosmetics().OpenCosmetics(key)end
-function app:setUnitSkin(key,on)
+function app:setUnitSkin(key,on,selectedSkin)
  state.fskin=state.fskin or{};state.fskinUn=state.fskinUn or{}
- local skin
- for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==key then skin=id;break end end
+ local skin=selectedSkin or(settings.skinChoices or{})[key]
+ if skin then assert(Defs.FighterSkins[skin]and Defs.FighterSkins[skin].char==key,'Skin does not belong to this unit')end
+ if not skin then for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==key then skin=id;break end end end
  assert(skin,'No native skin for this unit')
+ settings.skinChoices=settings.skinChoices or{};settings.skinChoices[key]=skin
  if on then state.fskinUn[skin]=true;state.fskin[key]=skin else state.fskin[key]=nil end
  save(true);self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
  return skin
@@ -1690,9 +1695,12 @@ function app:setGamePass(key,on)
  assert(Defs.PassByKey[key],'Unknown game pass')
  state.passOwn=state.passOwn or{}
  state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
+ if key=='speed'and on==true then settings.previewSpeed=3;state.speed=3 end
  if key=='vip'and on~=true then state.crownXP=baseline.crownXP;settings.vipRank=nil end
  if key=='speed'and not Defs.HasPass(state,key)then state.speed=ctx.data().speed;settings.previewSpeed=nil end
- save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return Defs.HasPass(state,key)
+ save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end
+ if key=='speed'and on==true and self.setPreviewSpeed then self:setPreviewSpeed(3)end
+ return Defs.HasPass(state,key)
 end
 function app:setAllGamePasses(on)
  self:batch(function()for _,row in ipairs(Defs.GamePasses)do self:setGamePass(row.key,on)end end)
@@ -1707,10 +1715,21 @@ function app:setVIP(rank)
  if rank==0 then
   state.crownXP=baseline.crownXP;self:setGamePass('vip',false);settings.vipRank=nil
  else
-  state.crownXP=CrownTrack.Ranks[rank].xp;self:setGamePass('vip',true);settings.vipRank=rank
+  local floor=CrownTrack.Ranks[rank].xp;local nextRank=CrownTrack.Ranks[rank+1]
+  local progress=settings.vipProgress
+  if not progress or progress.rank~=rank then
+   local span=nextRank and(nextRank.xp-floor)or math.max(1,floor*.1)
+   progress={rank=rank,xp=floor+math.random(math.max(1,math.floor(span*.08)),math.max(1,math.floor(span*.55)))};settings.vipProgress=progress
+  end
+  state.crownXP=progress.xp;self:setGamePass('vip',true);settings.vipRank=rank
  end
  save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
 end
+function app:randomizeVIPXP()
+ local rank=settings.vipRank or Defs.VipLevel(state);if rank<1 then rank=1 end
+ settings.vipProgress=nil;return self:setVIP(rank)
+end
+if settings.vipRank and not settings.vipProgress then app:setVIP(settings.vipRank)end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
 function app:setStorageUpgrade(kind,on)
@@ -2530,6 +2549,10 @@ local function selection(parent,row)
   for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
    button(l,Defs.FighterSkinOn(state,row.key)and'Skin: ON'or'Skin: OFF',lw+8,19,lw,30,function()app:setUnitSkin(row.key,not Defs.FighterSkinOn(state,row.key));render()end);break
   end end
+  for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
+   local skin,skinWidth=line(1,30)
+   button(skin,Defs.FighterSkins[id].name,0,0,skinWidth,30,function()app:setUnitSkin(row.key,true,id);render()end,state.fskin[row.key]==id and blue or surface).Name='SelectSkin_'..id
+  end end
   local a,aw=line(2,36)
   local add=button(a,'Add to Bag',0,0,aw,36,function()bag();app:addUnitCopies(row.key,opts.bagAmount);refreshNative()end,blue)
   if not Pets.UnitStacks[row.key]then add.Text='No Bag item';add.Interactable=false end
@@ -2541,9 +2564,19 @@ local function selection(parent,row)
   cycle(f,'Roll',{'S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,w+8,w).Position=UDim2.fromOffset(w+8,19)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local s,sw=line(2,32);cycle(s,'Stars',{0,1,2,3,4,5},function()return opts.stars end,function(v)opts.stars=v end,0,sw)
-  cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
+  if row.def.shinyForms or not row.def.canShiny then
+   cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
+  else
+   opts.petColors=opts.petColors or{};opts.petColors[row.key]=opts.petColors[row.key]or'Random'
+   cycle(s,'Color',{'Random','Normal','Shiny'},function()return opts.petColors[row.key]end,function(v)opts.petColors[row.key]=v end,sw+8,sw).Name='PetColorMode'
+   local previews,previewWidth=line(2,42)
+   for index,mode in ipairs({'Normal','Shiny'})do
+    local art=make('ImageButton',previews,{Name='PetColor_'..mode,Image=require(clientModule('Assets')).Id(Pets.Art(row.key,mode=='Shiny')),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.fromOffset((index-1)*(previewWidth+8),0),Size=UDim2.fromOffset(previewWidth,42)})
+    art.Activated:Connect(function()opts.petColors[row.key]=mode;save(true);render()end)
+   end
+  end
   if row.def.shinyForms then
-   local f,fw=line(1,36);local forms={'Random',1,2,3,4}
+   local f,fw=line(1,36);local forms={'Random'};for i=1,row.def.shinyForms do table.insert(forms,i)end
    cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
    for i=1,row.def.shinyForms do
     local b=make('ImageButton',f,{Name='Form'..i,Image=require(clientModule('Assets')).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
@@ -2895,6 +2928,7 @@ local function shopPage()
   end
   y+=math.ceil(#app.vipRanks/columns)*42
   text(toolsPage,current>0 and('VIP '..current..' · '..app.vipRanks[current].name)or'VIP OFF',0,y,width,24,12);y+=30
+  button(toolsPage,'Random VIP XP',0,y,width,32,function()app:randomizeVIPXP();render()end).Name='RandomVIPXP';y+=40
   button(toolsPage,'Reset VIP',0,y,half,32,function()app:setVIP(0);render()end).Name='ResetVIP'
   button(toolsPage,'Open VIP',half+8,y,half,32,function()app:openVIP()end,blue).Name='OpenVIP'
   toolsPage.CanvasSize=UDim2.fromOffset(0,y+44)
@@ -3021,6 +3055,7 @@ end
    speedOriginal=original;speedVisible=original.Visible;speedInteractable=original.Interactable
    speedOrigin=make('Frame',gui,{Name='CatalogPixelSpeedOrigin',BackgroundTransparency=1,Size=UDim2.new()})
    speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=gui
+   speedRoot.Active=true;speedRoot.Interactable=true;speedRoot.Selectable=true
    speedScale=speedRoot:FindFirstChildOfClass('UIScale');speedOwnScale=speedScale and speedScale.Scale or 1
    if not speedScale then speedScale=make('UIScale',speedRoot,{Scale=1})end
    speedRoot.ZIndex=0;original.Interactable=false
@@ -3028,10 +3063,13 @@ end
    local lastTap=-math.huge
    local function tapSpeed()
     if os.clock()-lastTap<.12 then return end;lastTap=os.clock()
+    app.metrics.speedTaps=(app.metrics.speedTaps or 0)+1
     app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)
    end
    speedRoot.Activated:Connect(tapSpeed)
    for _,child in ipairs(speedRoot:GetDescendants())do if child:IsA('GuiButton')then child.Activated:Connect(tapSpeed)end end
+   local touch=make('TextButton',speedRoot,{Name='CatalogPixelSpeedInput',Text='',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=100,Active=true,Interactable=true,Selectable=true,AutoButtonColor=false})
+   touch.Activated:Connect(tapSpeed)
    speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible and not speedBlocked()end end)
    setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
   end
@@ -3112,6 +3150,7 @@ end
   for node,entry in pairs(skipLabels)do entry.connection:Disconnect();if node.Parent then node.Text=entry.text end end
  end)
  app.previewSpeedButton=function()return speedRoot end
+ app.speedPreviewStatus=function()return {speed=clock.speed,rate=clock.k,selected=settings.previewSpeed,taps=app.metrics.speedTaps or 0,pass=speedEnabled()}end
  app:syncPassViews()
 end)()
 

@@ -68,11 +68,13 @@ local function buildCosmetics()
  cosmetics=f();return cosmetics
 end
 openCosmetics=function(key)syncData();buildCosmetics().OpenCosmetics(key)end
-function app:setUnitSkin(key,on)
+function app:setUnitSkin(key,on,selectedSkin)
  state.fskin=state.fskin or{};state.fskinUn=state.fskinUn or{}
- local skin
- for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==key then skin=id;break end end
+ local skin=selectedSkin or(settings.skinChoices or{})[key]
+ if skin then assert(Defs.FighterSkins[skin]and Defs.FighterSkins[skin].char==key,'Skin does not belong to this unit')end
+ if not skin then for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==key then skin=id;break end end end
  assert(skin,'No native skin for this unit')
+ settings.skinChoices=settings.skinChoices or{};settings.skinChoices[key]=skin
  if on then state.fskinUn[skin]=true;state.fskin[key]=skin else state.fskin[key]=nil end
  save(true);self:updateUnitVisuals();refreshNative();if cosmetics then cosmetics.RefreshCosmetics()end
  return skin

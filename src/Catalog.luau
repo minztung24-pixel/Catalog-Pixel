@@ -36,9 +36,12 @@ function app:setGamePass(key,on)
  assert(Defs.PassByKey[key],'Unknown game pass')
  state.passOwn=state.passOwn or{}
  state.passOwn[key]=on==true or Defs.HasPass(ctx.data(),key)or nil
+ if key=='speed'and on==true then settings.previewSpeed=3;state.speed=3 end
  if key=='vip'and on~=true then state.crownXP=baseline.crownXP;settings.vipRank=nil end
  if key=='speed'and not Defs.HasPass(state,key)then state.speed=ctx.data().speed;settings.previewSpeed=nil end
- save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return Defs.HasPass(state,key)
+ save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end
+ if key=='speed'and on==true and self.setPreviewSpeed then self:setPreviewSpeed(3)end
+ return Defs.HasPass(state,key)
 end
 function app:setAllGamePasses(on)
  self:batch(function()for _,row in ipairs(Defs.GamePasses)do self:setGamePass(row.key,on)end end)
@@ -53,10 +56,21 @@ function app:setVIP(rank)
  if rank==0 then
   state.crownXP=baseline.crownXP;self:setGamePass('vip',false);settings.vipRank=nil
  else
-  state.crownXP=CrownTrack.Ranks[rank].xp;self:setGamePass('vip',true);settings.vipRank=rank
+  local floor=CrownTrack.Ranks[rank].xp;local nextRank=CrownTrack.Ranks[rank+1]
+  local progress=settings.vipProgress
+  if not progress or progress.rank~=rank then
+   local span=nextRank and(nextRank.xp-floor)or math.max(1,floor*.1)
+   progress={rank=rank,xp=floor+math.random(math.max(1,math.floor(span*.08)),math.max(1,math.floor(span*.55)))};settings.vipProgress=progress
+  end
+  state.crownXP=progress.xp;self:setGamePass('vip',true);settings.vipRank=rank
  end
  save(true);refreshNative();if self.syncPassViews then self:syncPassViews()end;return CrownTrack.ActiveRank(state.crownXP,state.passOwn)
 end
+function app:randomizeVIPXP()
+ local rank=settings.vipRank or Defs.VipLevel(state);if rank<1 then rank=1 end
+ settings.vipProgress=nil;return self:setVIP(rank)
+end
+if settings.vipRank and not settings.vipProgress then app:setVIP(settings.vipRank)end
 settings.storagePins=settings.storagePins or{}
 local storageHeaders=setmetatable({},{__mode='k'})
 function app:setStorageUpgrade(kind,on)

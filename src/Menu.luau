@@ -202,6 +202,10 @@ local function selection(parent,row)
   for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
    button(l,Defs.FighterSkinOn(state,row.key)and'Skin: ON'or'Skin: OFF',lw+8,19,lw,30,function()app:setUnitSkin(row.key,not Defs.FighterSkinOn(state,row.key));render()end);break
   end end
+  for _,id in ipairs(Defs.FighterSkinKeys)do if Defs.FighterSkins[id].char==row.key then
+   local skin,skinWidth=line(1,30)
+   button(skin,Defs.FighterSkins[id].name,0,0,skinWidth,30,function()app:setUnitSkin(row.key,true,id);render()end,state.fskin[row.key]==id and blue or surface).Name='SelectSkin_'..id
+  end end
   local a,aw=line(2,36)
   local add=button(a,'Add to Bag',0,0,aw,36,function()bag();app:addUnitCopies(row.key,opts.bagAmount);refreshNative()end,blue)
   if not Pets.UnitStacks[row.key]then add.Text='No Bag item';add.Interactable=false end
@@ -213,9 +217,19 @@ local function selection(parent,row)
   cycle(f,'Roll',{'S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,w+8,w).Position=UDim2.fromOffset(w+8,19)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local s,sw=line(2,32);cycle(s,'Stars',{0,1,2,3,4,5},function()return opts.stars end,function(v)opts.stars=v end,0,sw)
-  cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
+  if row.def.shinyForms or not row.def.canShiny then
+   cycle(s,'Shiny',{'OFF','ON'},function()return opts.shiny and'ON'or'OFF'end,function(v)opts.shiny=v=='ON'end,sw+8,sw)
+  else
+   opts.petColors=opts.petColors or{};opts.petColors[row.key]=opts.petColors[row.key]or'Random'
+   cycle(s,'Color',{'Random','Normal','Shiny'},function()return opts.petColors[row.key]end,function(v)opts.petColors[row.key]=v end,sw+8,sw).Name='PetColorMode'
+   local previews,previewWidth=line(2,42)
+   for index,mode in ipairs({'Normal','Shiny'})do
+    local art=make('ImageButton',previews,{Name='PetColor_'..mode,Image=require(clientModule('Assets')).Id(Pets.Art(row.key,mode=='Shiny')),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.fromOffset((index-1)*(previewWidth+8),0),Size=UDim2.fromOffset(previewWidth,42)})
+    art.Activated:Connect(function()opts.petColors[row.key]=mode;save(true);render()end)
+   end
+  end
   if row.def.shinyForms then
-   local f,fw=line(1,36);local forms={'Random',1,2,3,4}
+   local f,fw=line(1,36);local forms={'Random'};for i=1,row.def.shinyForms do table.insert(forms,i)end
    cycle(f,'Color',forms,function()return opts.form end,function(v)opts.form=v end,0,math.floor(fw*.4))
    for i=1,row.def.shinyForms do
     local b=make('ImageButton',f,{Name='Form'..i,Image=require(clientModule('Assets')).Id(Pets.Art(row.key,i)),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.new(.42,((i-1)*fw*.14),0,0),Size=UDim2.fromOffset(fw*.13,36)})
@@ -567,6 +581,7 @@ local function shopPage()
   end
   y+=math.ceil(#app.vipRanks/columns)*42
   text(toolsPage,current>0 and('VIP '..current..' · '..app.vipRanks[current].name)or'VIP OFF',0,y,width,24,12);y+=30
+  button(toolsPage,'Random VIP XP',0,y,width,32,function()app:randomizeVIPXP();render()end).Name='RandomVIPXP';y+=40
   button(toolsPage,'Reset VIP',0,y,half,32,function()app:setVIP(0);render()end).Name='ResetVIP'
   button(toolsPage,'Open VIP',half+8,y,half,32,function()app:openVIP()end,blue).Name='OpenVIP'
   toolsPage.CanvasSize=UDim2.fromOffset(0,y+44)

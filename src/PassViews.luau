@@ -59,6 +59,7 @@
    speedOriginal=original;speedVisible=original.Visible;speedInteractable=original.Interactable
    speedOrigin=make('Frame',gui,{Name='CatalogPixelSpeedOrigin',BackgroundTransparency=1,Size=UDim2.new()})
    speedRoot=original:Clone();speedRoot.Name='CatalogPixelSpeed';speedRoot.Parent=gui
+   speedRoot.Active=true;speedRoot.Interactable=true;speedRoot.Selectable=true
    speedScale=speedRoot:FindFirstChildOfClass('UIScale');speedOwnScale=speedScale and speedScale.Scale or 1
    if not speedScale then speedScale=make('UIScale',speedRoot,{Scale=1})end
    speedRoot.ZIndex=0;original.Interactable=false
@@ -66,10 +67,13 @@
    local lastTap=-math.huge
    local function tapSpeed()
     if os.clock()-lastTap<.12 then return end;lastTap=os.clock()
+    app.metrics.speedTaps=(app.metrics.speedTaps or 0)+1
     app:setPreviewSpeed(clock.speed%Defs.MaxSpeed(state)+1)
    end
    speedRoot.Activated:Connect(tapSpeed)
    for _,child in ipairs(speedRoot:GetDescendants())do if child:IsA('GuiButton')then child.Activated:Connect(tapSpeed)end end
+   local touch=make('TextButton',speedRoot,{Name='CatalogPixelSpeedInput',Text='',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=100,Active=true,Interactable=true,Selectable=true,AutoButtonColor=false})
+   touch.Activated:Connect(tapSpeed)
    speedWatch=original:GetPropertyChangedSignal('Visible'):Connect(function()speedVisible=original.Visible;if speedRoot then speedRoot.Visible=speedVisible and not speedBlocked()end end)
    setClock(math.clamp(tonumber(settings.previewSpeed)or realSpeed,1,Defs.MaxSpeed(state)))
   end
@@ -150,5 +154,6 @@
   for node,entry in pairs(skipLabels)do entry.connection:Disconnect();if node.Parent then node.Text=entry.text end end
  end)
  app.previewSpeedButton=function()return speedRoot end
+ app.speedPreviewStatus=function()return {speed=clock.speed,rate=clock.k,selected=settings.previewSpeed,taps=app.metrics.speedTaps or 0,pass=speedEnabled()}end
  app:syncPassViews()
 end)()

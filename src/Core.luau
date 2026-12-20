@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.12
+-- Catalog Pixel local catalog. v2.3.13
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -54,7 +54,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.12',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.13',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -225,6 +225,9 @@ local function rollPet(key,grade,stars,shiny,form)
  local q=lo+(hi-lo)*(.12+math.random()*.76)
  local stats=Pets.NewRoll(key,function()return q end)
  local sh
+ if not def.shinyForms then
+  if form=='Normal'then shiny=false elseif form=='Shiny'then shiny=true elseif form=='Random'then shiny=math.random(2)==2 end
+ end
  if shiny and def.canShiny then
   local selectedForm=def.shinyForms and(form=='Random'and math.random(def.shinyForms)or math.clamp(tonumber(form)or 1,1,def.shinyForms))or true
   sh=Pets.ShOfForm(selectedForm)
@@ -253,7 +256,7 @@ function app:add(kind,key,n)
   for _=1,n do local id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,opts.quality,opts.gearLevel);table.insert(ids,id)end
  elseif kind=='Pet'then
   for _=1,n do
-   local item=rollPet(key,opts.quality,opts.stars,opts.shiny,opts.form)
+   local item=rollPet(key,opts.quality,opts.stars,opts.shiny,Pets.Defs[key].shinyForms and opts.form or(opts.petColors or{})[key])
    local temporary=Pets.Add(state,key,item.s,item.st,item.sh)
    local id='CP_PET_'..H:GenerateGUID(false);state.petBag[id]=state.petBag[temporary];state.petBag[temporary]=nil;table.insert(ids,id)
   end
