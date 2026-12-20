@@ -30,10 +30,7 @@ do
   local native=view.gc and view.gc[key]
   if not record then
    local ability=Equip.Defs[key].ability;local first=ability.first or Equip.AbilityFirst
-   local remaining=first
-   for _,value in pairs(view.gc or{})do remaining=math.min(remaining,math.max(0,value.at-clock.now()))end
-   for _,ready in pairs(view.gr or{})do if ready then remaining=0;break end end
-   record={at=clock.now()+remaining,total=first};timers[view][key]=record
+   record={at=clock.now()+first,total=first};timers[view][key]=record
   end
   if native and native.at~=record.nativeAt then
    record.nativeAt=native.at;record.at=native.at;record.total=native.total
@@ -47,7 +44,10 @@ do
   if type(view)~='table'then view=field.View(view)end
   if not view or not Equip.Defs[key]or not Equip.Defs[key].ability then return nil end
   local record=cooldown(view,key);local left=math.max(0,record.at-clock.now())
-  return {ready=view.alive==true and left<=0,remaining=left,seconds=math.ceil(left/math.max(.1,clock.k)),total=record.total}
+  local native=false;local real=ctx.data()
+  for _,id in ipairs((real.equip or{})[view.key]or{})do if real.gear[id]and real.gear[id].t==key then native=true;break end end
+  local ready=left<=0;if native then ready=view.gr and view.gr[key]==true or false end
+  return {ready=view.alive==true and ready,remaining=left,seconds=math.ceil(left/math.max(.1,clock.k)),total=record.total,native=native}
  end
  local function ownedType(view,key)
   for _,id in ipairs(state.equip[view.key]or{})do if state.gear[id]and state.gear[id].t==key then return true end end
@@ -97,7 +97,7 @@ do
   local status=app:gearCooldown(view,key);if not status then return end
   local ready=status.ready;local progress=math.clamp(1-status.remaining/math.max(.1,status.total),0,1)
   cell.Glow.Enabled=ready;cell.Glow.Color=math.floor(os.clock()*5)%2==0 and Kit.C.gold or Kit.C.white
-  cell.Tap.Visible=ready;cell.Shade.BackgroundTransparency=ready and 1 or(progress*.6+.15)
+  cell.Tap.Visible=ready and ctx.data().auto==false;cell.Shade.BackgroundTransparency=ready and 1 or(progress*.6+.15)
   local label=(ready or status.remaining<=.4)and''or tostring(status.seconds)
   if cell.Cd.Text~=label then cell.Cd.Text=label end
  end
@@ -171,6 +171,7 @@ do
   settings.showTeamGearCards=on==true;save(true);self:updateGearCards();return settings.showTeamGearCards
  end
  app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent then table.insert(list,entry.root)end end;return list end
+ app.battleCards=battleCards
  local original=require(clientModule('GearAbilityEffects')).Event
  if type(hookfunction)=='function'then
   local previous

@@ -73,9 +73,23 @@ local function ownedService(name)
 end
 local realMeta=require(RS.Shared.Meta)
 local displayMeta=table.clone(realMeta)
+function app.gearStatsData(d)
+ local real=ctx.data();local s=table.clone(d)
+ s.gear=table.clone(real.gear or{});s.equip=table.clone(real.equip or{})
+ for id,g in pairs(d.gear or{})do s.gear[id]=g end
+ for hero,slots in pairs(d.equip or{})do
+  local combined={}
+  for _,id in ipairs((real.equip or{})[hero]or{})do if id~=''then table.insert(combined,id)end end
+  for _,id in ipairs(slots)do if id~=''then table.insert(combined,id)end end
+  s.equip[hero]=combined
+ end
+ return s
+end
 local function statsData(d)
- local s=table.clone(d);local real=ctx.data()
- for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide','passOwn','crownXP'})do s[k]=real[k]end
+ local s=settings.gearStatPreview and app.gearStatsData(d)or table.clone(d);local real=ctx.data()
+ for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide','passOwn','crownXP'})do
+  if not(settings.gearStatPreview and(k=='gear'or k=='equip'))then s[k]=real[k]end
+ end
  return s
 end
 for _,name in ipairs({'FighterStats','TeamPower','TeamBonusOf','TeamBonuses','GearBonus'})do
@@ -146,6 +160,11 @@ loadNative=function(name)
    local replacements
    source,replacements=source:gsub('local (%w+) = { "CharmPendants",.- };','local %1 = CatalogPixelCharmSheets;')
    assert(replacements==1,'Native charm sheet declaration changed')
+   -- Native growth callbacks can outlive a charm swap and retain a destroyed layer.
+   source=source:gsub('if (%w+)%.Parent ~= (%w+) then%s*(%w+)%.Parent = (%w+);%s*end;',function(layer,parent,lhs,rhs)
+    if layer~=lhs or parent~=rhs then return 'if '..layer..'.Parent ~= '..parent..' then '..lhs..'.Parent = '..rhs..'; end;'end
+    return 'if '..layer..'.Parent ~= '..parent..' then local ok=pcall(function() '..layer..'.Parent='..parent..' end);if not ok then return end end;'
+   end)
   end
   local chunk,err=loadstring(source,'CatalogPixel.Native.'..name);assert(chunk,err)
   local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})

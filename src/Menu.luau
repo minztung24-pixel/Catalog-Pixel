@@ -236,6 +236,9 @@ local function selection(parent,row)
    app:setGearCards(not settings.showTeamGearCards)
    display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
   end,settings.showTeamGearCards and blue or surface);display.Name='GearCardsToggle'
+  local statRow,statWidth=line(1,32)
+  button(statRow,settings.gearStatPreview and'Gear stats: ON'or'Gear stats: OFF',0,0,statWidth,32,function()app:setGearStatPreview(not settings.gearStatPreview);render()end,settings.gearStatPreview and blue or surface).Name='GearStatsToggle'
+  local hint,hintWidth=line(1,24);text(hint,'Adds gear bonuses to base HP / ATK · OFF resets display',0,0,hintWidth,24,10)
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)

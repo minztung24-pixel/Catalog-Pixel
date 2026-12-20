@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.10
+-- Catalog Pixel local catalog. v2.3.11
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -55,7 +55,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.10',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.11',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -379,9 +379,23 @@ local function ownedService(name)
 end
 local realMeta=require(RS.Shared.Meta)
 local displayMeta=table.clone(realMeta)
+function app.gearStatsData(d)
+ local real=ctx.data();local s=table.clone(d)
+ s.gear=table.clone(real.gear or{});s.equip=table.clone(real.equip or{})
+ for id,g in pairs(d.gear or{})do s.gear[id]=g end
+ for hero,slots in pairs(d.equip or{})do
+  local combined={}
+  for _,id in ipairs((real.equip or{})[hero]or{})do if id~=''then table.insert(combined,id)end end
+  for _,id in ipairs(slots)do if id~=''then table.insert(combined,id)end end
+  s.equip[hero]=combined
+ end
+ return s
+end
 local function statsData(d)
- local s=table.clone(d);local real=ctx.data()
- for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide','passOwn','crownXP'})do s[k]=real[k]end
+ local s=settings.gearStatPreview and app.gearStatsData(d)or table.clone(d);local real=ctx.data()
+ for _,k in ipairs({'gear','equip','petBag','petId','petSkinOn','petSkinHide','passOwn','crownXP'})do
+  if not(settings.gearStatPreview and(k=='gear'or k=='equip'))then s[k]=real[k]end
+ end
  return s
 end
 for _,name in ipairs({'FighterStats','TeamPower','TeamBonusOf','TeamBonuses','GearBonus'})do
@@ -452,6 +466,11 @@ loadNative=function(name)
    local replacements
    source,replacements=source:gsub('local (%w+) = { "CharmPendants",.- };','local %1 = CatalogPixelCharmSheets;')
    assert(replacements==1,'Native charm sheet declaration changed')
+   -- Native growth callbacks can outlive a charm swap and retain a destroyed layer.
+   source=source:gsub('if (%w+)%.Parent ~= (%w+) then%s*(%w+)%.Parent = (%w+);%s*end;',function(layer,parent,lhs,rhs)
+    if layer~=lhs or parent~=rhs then return 'if '..layer..'.Parent ~= '..parent..' then '..lhs..'.Parent = '..rhs..'; end;'end
+    return 'if '..layer..'.Parent ~= '..parent..' then local ok=pcall(function() '..layer..'.Parent='..parent..' end);if not ok then return end end;'
+   end)
   end
   local chunk,err=loadstring(source,'CatalogPixel.Native.'..name);assert(chunk,err)
   local scope=setmetatable({script=module,require=sandboxRequire},{__index=getfenv()})
@@ -1904,10 +1923,7 @@ do
   local native=view.gc and view.gc[key]
   if not record then
    local ability=Equip.Defs[key].ability;local first=ability.first or Equip.AbilityFirst
-   local remaining=first
-   for _,value in pairs(view.gc or{})do remaining=math.min(remaining,math.max(0,value.at-clock.now()))end
-   for _,ready in pairs(view.gr or{})do if ready then remaining=0;break end end
-   record={at=clock.now()+remaining,total=first};timers[view][key]=record
+   record={at=clock.now()+first,total=first};timers[view][key]=record
   end
   if native and native.at~=record.nativeAt then
    record.nativeAt=native.at;record.at=native.at;record.total=native.total
@@ -1921,7 +1937,10 @@ do
   if type(view)~='table'then view=field.View(view)end
   if not view or not Equip.Defs[key]or not Equip.Defs[key].ability then return nil end
   local record=cooldown(view,key);local left=math.max(0,record.at-clock.now())
-  return {ready=view.alive==true and left<=0,remaining=left,seconds=math.ceil(left/math.max(.1,clock.k)),total=record.total}
+  local native=false;local real=ctx.data()
+  for _,id in ipairs((real.equip or{})[view.key]or{})do if real.gear[id]and real.gear[id].t==key then native=true;break end end
+  local ready=left<=0;if native then ready=view.gr and view.gr[key]==true or false end
+  return {ready=view.alive==true and ready,remaining=left,seconds=math.ceil(left/math.max(.1,clock.k)),total=record.total,native=native}
  end
  local function ownedType(view,key)
   for _,id in ipairs(state.equip[view.key]or{})do if state.gear[id]and state.gear[id].t==key then return true end end
@@ -1971,7 +1990,7 @@ do
   local status=app:gearCooldown(view,key);if not status then return end
   local ready=status.ready;local progress=math.clamp(1-status.remaining/math.max(.1,status.total),0,1)
   cell.Glow.Enabled=ready;cell.Glow.Color=math.floor(os.clock()*5)%2==0 and Kit.C.gold or Kit.C.white
-  cell.Tap.Visible=ready;cell.Shade.BackgroundTransparency=ready and 1 or(progress*.6+.15)
+  cell.Tap.Visible=ready and ctx.data().auto==false;cell.Shade.BackgroundTransparency=ready and 1 or(progress*.6+.15)
   local label=(ready or status.remaining<=.4)and''or tostring(status.seconds)
   if cell.Cd.Text~=label then cell.Cd.Text=label end
  end
@@ -2045,6 +2064,7 @@ do
   settings.showTeamGearCards=on==true;save(true);self:updateGearCards();return settings.showTeamGearCards
  end
  app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent then table.insert(list,entry.root)end end;return list end
+ app.battleCards=battleCards
  local original=require(clientModule('GearAbilityEffects')).Event
  if type(hookfunction)=='function'then
   local previous
@@ -2079,6 +2099,80 @@ do
  end)
  task.defer(function()app:updateGearCards()end)
 end
+
+-- Optional local stat presentation. Never mutate live battle HP/ATK or send combat requests.
+;(function()
+ local field=require(clientModule('Field'))
+ local bars={};local labels={};local values={}
+ function app:gearStatsFor(hero,evo)
+  local real=ctx.data();local shown=table.clone(real)
+  shown.gear=state.gear;shown.equip=state.equip
+  return realMeta.FighterStats(app.gearStatsData(shown),hero,evo),realMeta.FighterStats(real,hero,evo)
+ end
+ function app:gearStatSnapshot(view)
+  local entry=values[view]
+  if not entry then
+   local shown,real=self:gearStatsFor(view.key,view.evo)
+   entry={shown=shown,real=real};values[view]=entry
+  end
+  local ratio=settings.gearStatPreview and entry.shown.hp/math.max(1,entry.real.hp)or 1
+  return {hp=math.max(0,view.hp or 0)*ratio,maxHp=math.max(1,view.maxHp or 1)*ratio,atk=entry.shown.atk,ratio=ratio}
+ end
+ local function restore()
+  for descriptor,entry in pairs(bars)do
+   if descriptor.hp.set==entry.wrapper then descriptor.hp.set=entry.original end
+   local v=descriptor.v
+   if descriptor.card.Parent then local hp=v.hp or 0;local max=v.maxHp or 1;local f=math.clamp(hp/math.max(1,max),0,1);entry.original(f,field.Fmt(hp)..' / '..field.Fmt(max),f>.5 and Kit.C.green or(f>.25 and Kit.C.gold or Kit.C.red))end
+  end
+  for label,entry in pairs(labels)do entry.connection:Disconnect();if label.Parent then label.Text=field.Fmt(entry.view.hp or 0)end end
+  table.clear(bars);table.clear(labels);table.clear(values)
+ end
+ local function paint()
+  if app.dead then return end
+  table.clear(values)
+  if not settings.gearStatPreview then if next(bars)or next(labels)then restore()end;return end
+  local active={}
+  for _,descriptor in pairs(app.battleCards())do
+   local view=descriptor.v
+   if descriptor.mine and view.side=='team'and not view.summon and descriptor.card.Parent then
+    active[descriptor]=true
+    local entry=bars[descriptor]
+    if not entry then
+     entry={original=descriptor.hp.set};bars[descriptor]=entry
+     entry.wrapper=function(fraction,caption,...)
+      if settings.gearStatPreview and not app.dead then
+       local snap=app:gearStatSnapshot(view);caption=field.Fmt(snap.hp)..' / '..field.Fmt(snap.maxHp)
+      end
+      return entry.original(fraction,caption,...)
+     end
+     descriptor.hp.set=entry.wrapper
+    end
+    local snap=app:gearStatSnapshot(view);local fraction=math.clamp((view.hp or 0)/math.max(1,view.maxHp or 1),0,1)
+    descriptor.hp.set(fraction,'',fraction>.5 and Kit.C.green or(fraction>.25 and Kit.C.gold or Kit.C.red))
+    local label=view.hpText
+    if label and label.Parent then
+     if not labels[label]then
+      local record={view=view};labels[label]=record
+      record.connection=label:GetPropertyChangedSignal('Text'):Connect(function()
+       if record.painting or app.dead or not settings.gearStatPreview then return end
+       record.painting=true;label.Text=field.Fmt(app:gearStatSnapshot(view).hp);record.painting=false
+      end)
+     end
+     local record=labels[label];record.painting=true;label.Text=field.Fmt(snap.hp);record.painting=false
+    end
+   end
+  end
+  for descriptor,entry in pairs(bars)do if not active[descriptor]then if descriptor.hp.set==entry.wrapper then descriptor.hp.set=entry.original end;bars[descriptor]=nil end end
+  for label,entry in pairs(labels)do if not label.Parent then entry.connection:Disconnect();labels[label]=nil end end
+ end
+ function app:setGearStatPreview(on)
+  settings.gearStatPreview=on==true;save(true);paint();refreshNative();return settings.gearStatPreview
+ end
+ local elapsed=0
+ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)elapsed+=dt;if elapsed>=.25 then elapsed=0;paint()end end))
+ table.insert(app.restoreCallbacks,restore)
+ paint()
+end)()
 
 local unitFields={owned=true,lv=true,evo=true,dupes=true,cxp=true}
 local skinFields={fskin=true,fskinUn=true,skin=true}
@@ -2465,6 +2559,9 @@ local function selection(parent,row)
    app:setGearCards(not settings.showTeamGearCards)
    display.Text=settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF';display.BackgroundColor3=settings.showTeamGearCards and blue or surface
   end,settings.showTeamGearCards and blue or surface);display.Name='GearCardsToggle'
+  local statRow,statWidth=line(1,32)
+  button(statRow,settings.gearStatPreview and'Gear stats: ON'or'Gear stats: OFF',0,0,statWidth,32,function()app:setGearStatPreview(not settings.gearStatPreview);render()end,settings.gearStatPreview and blue or surface).Name='GearStatsToggle'
+  local hint,hintWidth=line(1,24);text(hint,'Adds gear bonuses to base HP / ATK · OFF resets display',0,0,hintWidth,24,10)
   local h,hw=line(1,24)
   local teamCount=0;for i,key in ipairs(state.team)do if i<=4 and state.owned[key]~=nil then teamCount+=1 end end
   text(h,'Current team: '..teamCount..'/4 heroes',0,0,hw,24,11)
