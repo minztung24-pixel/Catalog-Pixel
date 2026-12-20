@@ -22,6 +22,7 @@ function render()
   end,category~='Units'and subtype==({'Pet','Charm','Gear','Item','UnitSkin'})[i]and blue or nil)
  end
  local listH=layout=='Mini'and 156 or 196
+ if category=='Items'and subtype=='Gear'then listH=layout=='Mini'and 104 or 128 end
  local list=make('ScrollingFrame',page,{Name='Catalog',Position=UDim2.fromOffset(0,80),Size=UDim2.fromOffset(W,listH),BackgroundTransparency=1,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ScrollBarThickness=4})
  make('UIListLayout',list,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
  local all=rows()

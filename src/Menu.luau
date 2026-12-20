@@ -255,16 +255,18 @@ local function selection(parent,row)
   end,blue)
   local o,ow=line(1,34);button(o,'Open Cosmetics',0,0,ow,34,function()openCosmetics(row.def.char)end)
  elseif kind=='Gear'then
-  local mode,mw=line(2,30)
-  button(mode,'Equip',0,0,mw,30,function()app.gearTool='Equip';render()end,app.gearTool~='Spawn'and blue or surface)
-  button(mode,'Spawn',mw+8,0,mw,30,function()app.gearTool='Spawn';render()end,app.gearTool=='Spawn'and blue or surface)
+  app.gearTool=app.gearTool or'Spawn'
+  local mode,mw=line(4,30)
+  for index,entry in ipairs({{'Spawn','Add'},{'Equip','Equip'},{'Storage','Storage'},{'Clear','Clear'}})do
+   button(mode,entry[2],(index-1)*(mw+8),0,mw,30,function()app.gearTool=entry[1];parent.CanvasPosition=Vector2.zero;render()end,app.gearTool==entry[1]and blue or surface).Name='GearMode_'..entry[1]
+  end
   if app.gearTool=='Spawn'then
   local f,w=line(1,50);local commit,quantity=edit(f,'Quantity','amount',0,w)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
-  local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw)
-  cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw)
-  local a,aw=line(2,36);button(a,'Spawn Gear',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue);button(a,'Open Gear',aw+8,0,aw,36,function()openNative('Gear')end)
-  else
+  local q,qw=line(2,32);cycle(q,'Spawn grade',{'X','S','A','B','C','D'},function()return opts.quality end,function(v)opts.quality=v end,0,qw).Name='SpawnGearGrade'
+  cycle(q,'Level',{'Base','+10'},function()return opts.gearLevel==10 and'+10'or'Base'end,function(v)opts.gearLevel=v=='+10'and 10 or 0 end,qw+8,qw).Name='SpawnGearLevel'
+  local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Gear',row.key);refreshNative()end,blue).Name='AddGearToBag';button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Gear')end)
+  elseif app.gearTool=='Equip'then
   local show,showWidth=line(1,32)
   local display;display=button(show,settings.showTeamGearCards and'Hero Gear icons: ON'or'Hero Gear icons: OFF',0,0,showWidth,32,function()
    app:setGearCards(not settings.showTeamGearCards)
@@ -336,7 +338,7 @@ local function selection(parent,row)
   local shortcuts,sw=line(1,26);quick(shortcuts,'amount',quantity,0,sw,quantityShortcuts)
   local a,aw=line(2,36);button(a,'Add to Bag',0,0,aw,36,function()commit();app:add('Item',row.key);refreshNative()end,blue);button(a,'Open Bag',aw+8,0,aw,36,function()openNative('Item',row.key)end)
  end
- if kind=='Pet'or kind=='Gear'then
+ if kind=='Pet'or(kind=='Gear'and app.gearTool=='Storage')then
   local pin=settings.storagePins[kind]or{on=false,value=89}
   local shown,cap,actual=app:storageValue(kind)
   local p,pw=line(2,50)
@@ -348,10 +350,12 @@ local function selection(parent,row)
   local t,tw=line(1,24);text(t,'Shown '..shown..'/'..cap..' · Actual '..actual,0,0,tw,24,10)
  end
  local group=(kind=='PetSkin'or kind=='Charm')and'Charm'or kind=='UnitSkin'and'Skin'or kind
+ if kind~='Gear'or app.gearTool=='Clear'then
  local c,cw=line(2,34)
  local clear=button(c,'Clear this type',0,0,cw,34,function()app:clearType(group,row.key);render()end,Color3.fromRGB(130,47,70));clear.Name='ClearSelectedType'
  local all=button(c,'Clear ALL '..group,cw+8,0,cw,34,function()app:clearGroup(group);render()end,Color3.fromRGB(164,47,72));all.Name='ClearCategory'
  local undo,uw=line(1,30);button(undo,'Undo last clear',0,0,uw,30,function()app:undoClearGroup();render()end)
+ end
  parent.CanvasSize=UDim2.fromOffset(0,y+8)
 end
 local function friendSource()

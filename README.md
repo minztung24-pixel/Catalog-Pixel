@@ -3,9 +3,10 @@
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.13.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.14.lua"))()
 ```
 
+- Gear now opens on Add, with all quantity shortcuts (1, 10, 20, 50, 70, 100), grade, level and Add to Bag visible together. Equip, Storage and Clear are separate tabs. Clear exposes selected-type cleanup, all-Gear cleanup and Undo directly. The Gear catalog is shorter to give these controls enough room in both Mini and Full.
 - Fighter skin controls list each native skin explicitly, including Yule Lion and Frost Lioness, and remember the last choice. Pets without multi-form shiny definitions expose native Normal / Shiny / Random choices; Frost Chimera uses its two actual native appearances. Wish Dragon keeps its four shiny colors. VIP rank selection stores low-to-middle progress inside the tier instead of zero; Random VIP XP generates a new in-tier value. Speed ON selects 3x immediately, the button has its own active input surface, and timing checks measure the local clock at about 3x after physical clicks. Server combat timing is unchanged.
 - Unit stats ON makes battle-card and overhead HP match the Heroes calculation for the saved local level, grade and gear settings. Current health percentage stays unchanged. Gear tools now separate Equip and Spawn, show one selected hero with two slot buttons, and keep all-team presets in a collapsible section. Mini has saved 50–150% zoom controls (− / reset / +); Full keeps its normal scale. Trade includes Open Heroes. Speed preview hides while native windows such as Shop are open and returns after closing.
 - Gear stats ON/OFF adds each hero's selected gear bonuses on top of existing native equipment bonuses, including HP, ATK and native secondary bonuses. Battle-card and overhead HP displays keep the current health percentage while using the increased gear maximum. OFF/close restores native values; live combat HP, damage and server state are never changed. Native gear TAP now requires the native ready flag, even after the countdown expires. Preview-only items use their own first/cooldown timers instead of borrowing readiness from another item. TAP is hidden in auto mode.

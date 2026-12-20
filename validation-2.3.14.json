@@ -1,0 +1,145 @@
+{
+  "version": "2.3.14",
+  "placeVersion": 917,
+  "validatedAt": "2026-12-20T09:38:56.244469+00:00",
+  "clientSha256": "c1a84ceb85d4b092c854fb50bcbc4a2ed4cedc7531457e9b6cb949f28d0751c7",
+  "clientBytes": 195299,
+  "checks": {
+    "Passes VIP charms and spawns persist after isolated reload": {
+      "ok": true,
+      "result": "true"
+    },
+    "Trade ready automatically completes and deducts actual offers": {
+      "ok": true,
+      "result": "true"
+    },
+    "Frost Chimera exposes native Normal Shiny and Random colors": {
+      "ok": true,
+      "result": "true"
+    },
+    "Individual and all pass toggles with native VIP tiers": {
+      "ok": true,
+      "result": "true"
+    },
+    "Per-hero gear stats apply native HP ATK and restore on OFF": {
+      "ok": true,
+      "result": "4"
+    },
+    "Native autoskip toggle uses local pass and saves preference": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gear shows countdown and native activation effects without stat changes": {
+      "ok": true,
+      "result": "eq_wb_carapace"
+    },
+    "Charm clear removes only that charm and undo restores it": {
+      "ok": true,
+      "result": "true"
+    },
+    "VIP changes native HUD badge and capacities": {
+      "ok": true,
+      "result": "360 -> 450"
+    },
+    "Native Shop price and gift confirmation state": {
+      "ok": true,
+      "result": "vip"
+    },
+    "Native settings opens against local data": {
+      "ok": true,
+      "result": "true"
+    },
+    "Native speed button reaches 3x and restores on OFF": {
+      "ok": true,
+      "result": "true"
+    },
+    "No regression in app errors": {
+      "ok": true,
+      "result": "true"
+    },
+    "Startup and split catalogs": {
+      "ok": true,
+      "result": "true"
+    },
+    "Manual gear changes only one hero slot and OFF hides all rows": {
+      "ok": true,
+      "result": "4"
+    },
+    "Gear Add presets grade and cleanup remain visible and functional": {
+      "ok": true,
+      "result": "true"
+    },
+    "Unit ON matches Heroes level and grade on battle cards": {
+      "ok": true,
+      "result": "36381"
+    },
+    "All charm icons use current native artwork": {
+      "ok": true,
+      "result": "33"
+    },
+    "Actual native Trade picker callbacks add Gear Pet and Item": {
+      "ok": true,
+      "result": "true"
+    },
+    "Lioness selects Frost and Yule independently and persists choice": {
+      "ok": true,
+      "result": "true"
+    },
+    "Gift completion preserves price and shows native sent state": {
+      "ok": true,
+      "result": "true"
+    },
+    "Speed is hidden behind Shop and restored after close": {
+      "ok": true,
+      "result": "true"
+    },
+    "Trade Heroes shortcut and compact gear target controls work": {
+      "ok": true,
+      "result": "true"
+    },
+    "VIP XP sits inside low or middle tier range and stays stable": {
+      "ok": true,
+      "result": "true"
+    },
+    "Speed ON sets 3x clock rate and accepts native reset without dropping": {
+      "ok": true,
+      "result": "2.999994192598875"
+    },
+    "Native TAP requires ready signal after countdown expires": {
+      "ok": true,
+      "result": "2"
+    },
+    "Pet and charm replacement hide original and run native skills": {
+      "ok": true,
+      "result": "wish"
+    },
+    "Mini zoom bounds reset Full isolation and saved preferences": {
+      "ok": true,
+      "result": "true"
+    },
+    "Navigation remains usable after spawning": {
+      "ok": true,
+      "result": "true"
+    }
+  },
+  "catalogs": {
+    "Item": 22,
+    "Charm": 33,
+    "Gear": 168,
+    "Pet": 37,
+    "UnitSkin": 13
+  },
+  "settingsWritesIsolated": true,
+  "userSettingsUnchanged": true,
+  "runtimeErrors": [],
+  "visualChecks": [
+    "Mini Gear Add shows all six quantity presets, Spawn grade, Level and Add to Bag without scrolling",
+    "Gear Clear shows Clear this type, Clear ALL Gear and Undo without scrolling"
+  ],
+  "limitations": [
+    "All changes remain local previews; no real purchase, gift, trade or server entitlement is submitted.",
+    "Gear HP/ATK and bonus changes are local display previews using native Meta formulas. Battle/server HP and damage remain unchanged.",
+    "3x affects the local presentation clock, not server simulation or rewards.",
+    "Persistence was checked by reloading the script with isolated settings; no game reconnect was forced."
+  ]
+}
