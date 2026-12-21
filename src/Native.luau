@@ -73,6 +73,16 @@ local function ownedService(name)
 end
 local realMeta=require(RS.Shared.Meta)
 local displayMeta=table.clone(realMeta)
+local displayPets=table.clone(Pets)
+function app.capacityFor(d,kind)
+ local key=kind=='Pet'and'petbag'or'bag'
+ local bonus=kind=='Pet'and(Pets.BagBonus or 100)or(realMeta.BagBonus or 250)
+ return 100+(Defs.HasPass(d,key)and bonus or 0)
+end
+displayMeta.BagCap=function(d)return app.capacityFor(d,'Gear')end
+displayMeta.BagWarn=function(d)return displayMeta.BagCap(d)-10 end
+displayPets.Cap=function(d)return app.capacityFor(d,'Pet')end
+
 function app.gearStatsData(d)
  local real=ctx.data();local s=table.clone(d)
  s.gear=table.clone(real.gear or{});s.equip=table.clone(real.equip or{})
@@ -102,6 +112,7 @@ local function sandboxRequire(module)
  if module==RS.Shared.Defs and shopDefs then return shopDefs end
  if module==clientModule('Purchase')then return purchaseProxy end
  if module==RS.Shared.Meta then return displayMeta end
+ if module==RS.Shared.Pets then return displayPets end
  if module==clientModule('PlayerData')then return localPlayerData end
  if module.Name=='Screens'and module.Parent==RS.Client then return localScreens end
  if module.Name=='State'and module.Parent==RS.Client then
@@ -520,6 +531,7 @@ localCall=function(channel,action,a,b,c)
  elseif channel=='Gear'then
   if action=='equip'then
    if not state.owned[a]or not state.gear[c]then return {ok=false,msg='Choose a hero and a gear piece'}end
+   if app.prepareReplacementGear and c:match('^CP_')then app.prepareReplacementGear(c,state.gear[c].t,Equip.Grade(state.gear[c]).id)end
    settings.teamGearPreset=false
    for hero,preset in pairs(settings.gearPresets or{})do if hero==a or table.find(preset.ids,c)then settings.gearPresets[hero]=nil end end
    for _,slots in pairs(state.equip)do for i,id in pairs(slots)do if id==c then slots[i]=''end end end
@@ -527,7 +539,7 @@ localCall=function(channel,action,a,b,c)
   elseif action=='unequip'then
    settings.teamGearPreset=false;if settings.gearPresets then settings.gearPresets[a]=nil end
    if state.equip[a]then state.equip[a][b]=''end
-  elseif action=='lock'then if state.gear[a]then state.gear[a].lk=b end
+  elseif action=='lock'then if app:isGearProtected(a)and settings.lockReplacementGear and not b then return {ok=false,msg='Turn replacement gear lock OFF first'}end;if state.gear[a]then state.gear[a].lk=b end
   elseif action=='upgrade'then if state.gear[a]then state.gear[a].l=math.min(10,(state.gear[a].l or 0)+1)end
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end
  elseif channel=='Level'and action=='dupe'then

@@ -1,0 +1,47 @@
+{
+  "applied": true,
+  "finished": true,
+  "checks": {
+    "Base capacity ignores preview VIP and pass bonuses are independent": {
+      "ok": true
+    },
+    "OFF permits clearing exact type; undo restores lock state consistently": {
+      "ok": true
+    },
+    "Clear type and Clear ALL preserve locked ID and equipped slot": {
+      "ok": true
+    },
+    "Team replacements use the same lock and S policy": {
+      "ok": true
+    },
+    "Lock uses native lk flag and protects only replacement copies": {
+      "ok": true
+    },
+    "Application errors remain empty": {
+      "ok": true
+    },
+    "Every native gear type supports replacement S 97 to 99": {
+      "ok": true
+    },
+    "Replacement S is 97 to 99 while ordinary spawn keeps native random range": {
+      "ok": true
+    },
+    "Lock and replacement rolls survive script reload": {
+      "ok": true
+    }
+  },
+  "version": "2.3.15",
+  "appliedVersion": "2.3.15",
+  "ok": true,
+  "settingsUnchanged": true,
+  "gearTypes": 168,
+  "errors": [],
+  "validatedAt": "2026-12-21T01:19:22.785642+00:00",
+  "clientBytes": 199344,
+  "clientSha256": "6d321746f6f3851c536334eca45fd75f60e3889ec46d68c95cdd0aa45f855078",
+  "delivery": "GitHub versioned loader pinned to the tested client revision",
+  "limitations": [
+    "Script reload tested; real game reconnect not forced.",
+    "All changes operate on the local preview."
+  ]
+}

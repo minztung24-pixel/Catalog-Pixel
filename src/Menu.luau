@@ -302,6 +302,8 @@ local function selection(parent,row)
    local shown=app.statsForHero(state,hero);local summary,summaryWidth=line(1,24)
    text(summary,'Heroes stats · HP '..require(clientModule('Field')).Fmt(shown.hp)..' · ATK '..require(clientModule('Field')).Fmt(shown.atk),0,0,summaryWidth,24,11)
   end
+  local lockRow,lockWidth=line(1,32)
+  button(lockRow,settings.lockReplacementGear and'Lock replacements: ON'or'Lock replacements: OFF',0,0,lockWidth,32,function()app:setReplacementGearLock(not settings.lockReplacementGear);render()end,settings.lockReplacementGear and blue or surface).Name='LockReplacementGear'
   local actions,actionWidth=line(2,32)
   cycle(actions,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,0,actionWidth).Name='TeamGearGrade'
   button(actions,'Open Heroes',actionWidth+8,0,actionWidth,32,function()openNative('Units')end)

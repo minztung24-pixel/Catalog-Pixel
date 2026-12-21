@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.14
+-- Catalog Pixel local catalog. v2.3.15
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -55,7 +55,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.14',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.15',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -210,11 +210,11 @@ local function qualityRange(grades,id)
  for i,g in ipairs(grades)do if g.id==id then return g.min,(grades[i-1]and grades[i-1].min or 1)end end
  error('Unknown quality: '..tostring(id))
 end
-local function rollGear(key,grade,level)
+local function rollGear(key,grade,level,replacementQ)
  local def=assert(Equip.Defs[key]);local lo,hi=qualityRange(Equip.Grades,grade)
  local stats={}
  -- One random percentile per piece keeps every stat inside the requested native grade.
- local q=grade=='X'and 1 or lo+(hi-lo)*(.08+math.random()*.84)
+ local q=replacementQ or(grade=='X'and 1 or lo+(hi-lo)*(.08+math.random()*.84))
  for _,stat in ipairs(def.stats)do local low,high=Equip.RollRange(key,stat);stats[stat]=low+(high-low)*q end
  if grade=='X'then stats.x=1 end
  local item={t=key,r=def.r,l=level,s=stats}
@@ -382,6 +382,16 @@ local function ownedService(name)
 end
 local realMeta=require(RS.Shared.Meta)
 local displayMeta=table.clone(realMeta)
+local displayPets=table.clone(Pets)
+function app.capacityFor(d,kind)
+ local key=kind=='Pet'and'petbag'or'bag'
+ local bonus=kind=='Pet'and(Pets.BagBonus or 100)or(realMeta.BagBonus or 250)
+ return 100+(Defs.HasPass(d,key)and bonus or 0)
+end
+displayMeta.BagCap=function(d)return app.capacityFor(d,'Gear')end
+displayMeta.BagWarn=function(d)return displayMeta.BagCap(d)-10 end
+displayPets.Cap=function(d)return app.capacityFor(d,'Pet')end
+
 function app.gearStatsData(d)
  local real=ctx.data();local s=table.clone(d)
  s.gear=table.clone(real.gear or{});s.equip=table.clone(real.equip or{})
@@ -411,6 +421,7 @@ local function sandboxRequire(module)
  if module==RS.Shared.Defs and shopDefs then return shopDefs end
  if module==clientModule('Purchase')then return purchaseProxy end
  if module==RS.Shared.Meta then return displayMeta end
+ if module==RS.Shared.Pets then return displayPets end
  if module==clientModule('PlayerData')then return localPlayerData end
  if module.Name=='Screens'and module.Parent==RS.Client then return localScreens end
  if module.Name=='State'and module.Parent==RS.Client then
@@ -829,6 +840,7 @@ localCall=function(channel,action,a,b,c)
  elseif channel=='Gear'then
   if action=='equip'then
    if not state.owned[a]or not state.gear[c]then return {ok=false,msg='Choose a hero and a gear piece'}end
+   if app.prepareReplacementGear and c:match('^CP_')then app.prepareReplacementGear(c,state.gear[c].t,Equip.Grade(state.gear[c]).id)end
    settings.teamGearPreset=false
    for hero,preset in pairs(settings.gearPresets or{})do if hero==a or table.find(preset.ids,c)then settings.gearPresets[hero]=nil end end
    for _,slots in pairs(state.equip)do for i,id in pairs(slots)do if id==c then slots[i]=''end end end
@@ -836,7 +848,7 @@ localCall=function(channel,action,a,b,c)
   elseif action=='unequip'then
    settings.teamGearPreset=false;if settings.gearPresets then settings.gearPresets[a]=nil end
    if state.equip[a]then state.equip[a][b]=''end
-  elseif action=='lock'then if state.gear[a]then state.gear[a].lk=b end
+  elseif action=='lock'then if app:isGearProtected(a)and settings.lockReplacementGear and not b then return {ok=false,msg='Turn replacement gear lock OFF first'}end;if state.gear[a]then state.gear[a].lk=b end
   elseif action=='upgrade'then if state.gear[a]then state.gear[a].l=math.min(10,(state.gear[a].l or 0)+1)end
   else return {ok=false,msg='Use Catalog Pixel to spawn local gear'}end
  elseif channel=='Level'and action=='dupe'then
@@ -1743,7 +1755,7 @@ function app:setStorageUpgrade(kind,on)
 end
 function app:storageValue(kind)
  assert(kind=='Pet'or kind=='Gear','Unknown storage')
- local capacity=kind=='Pet'and Pets.Cap(state)or realMeta.BagCap(state)
+ local capacity=app.capacityFor(state,kind)
  local count=0;for _ in pairs(kind=='Pet'and state.petBag or state.gear)do count+=1 end
  local pin=settings.storagePins[kind]
  local shown=pin and pin.on and math.clamp(math.floor(tonumber(pin.value)or 0),0,capacity)or count
@@ -1763,7 +1775,7 @@ local function paintStorage(node,kind)
   node.Text='PET STORAGE  '..shown..' / '..cap
   node.TextColor3=shown>=cap and Kit.C.red or Kit.C.white
  else
-  local warn=realMeta.BagWarn(state)
+  local warn=cap-10
   node.Text='BAG '..shown..' / '..cap..(shown>=cap and '  FULL!'or shown>=warn and '  ALMOST FULL!'or '')
   node.TextColor3=shown>=cap and Kit.C.red or shown>=warn and Kit.C.orange or Kit.C.dim
  end
@@ -1809,6 +1821,53 @@ function app:setStoragePin(kind,on,value)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
+settings.replacementGearIds=settings.replacementGearIds or{}
+function app:isGearProtected(id)
+ local g=state.gear[id]
+ return g~=nil and(g.lk==true or(settings.lockReplacementGear==true and settings.replacementGearIds[id]==true))
+end
+function app:trackReplacementGear(id)
+ if type(id)~='string'or not id:match('^CP_')or not state.gear[id]then return end
+ settings.replacementGearIds[id]=true
+ if settings.lockReplacementGear then state.gear[id].lk=true end
+end
+function app:syncReplacementGearLocks()
+ for _,preset in pairs(settings.gearPresets or{})do for _,id in ipairs(preset.ids or{})do self:trackReplacementGear(id)end end
+ for _,hero in ipairs(state.team or{})do for _,id in ipairs(state.equip[hero]or{})do self:trackReplacementGear(id)end end
+ for id in pairs(settings.replacementGearIds)do
+  if not state.gear[id]then settings.replacementGearIds[id]=nil
+  elseif settings.lockReplacementGear then state.gear[id].lk=true end
+ end
+end
+function app:setReplacementGearLock(on)
+ self:syncReplacementGearLocks();settings.lockReplacementGear=on==true
+ for id in pairs(settings.replacementGearIds)do if state.gear[id]then state.gear[id].lk=on==true or nil end end
+ save(true);refreshNative();return settings.lockReplacementGear
+end
+local function prepareReplacementGear(id,key,grade)
+ local g=state.gear[id]
+ if grade=='S'then
+  local actual=math.floor(Equip.Quality(g)*100+.5)
+  local needs=g.cpReplacementPercent==nil or actual<97 or actual>99 or Equip.Grade(g).id~='S'
+  if needs then
+   local percent=math.random(97,99);local fixed,total=0,0
+   for _,stat in ipairs(Equip.Defs[key].stats)do local low,high=Equip.RollRange(key,stat);total+=1;if low>=high then fixed+=1 end end
+   assert(total>fixed,'Replacement S requires a variable stat range')
+   local q=(percent/100*total-fixed)/(total-fixed)
+   local fresh=rollGear(key,'S',10,q)
+   g.s=fresh.s;g.cpReplacementPercent=percent
+  end
+ else g.cpReplacementPercent=nil end
+ app:trackReplacementGear(id)
+end
+app.prepareReplacementGear=prepareReplacementGear
+app:syncReplacementGearLocks()
+for _,hero in ipairs(state.team or{})do
+ for _,id in ipairs(state.equip[hero]or{})do
+  local g=state.gear[id]
+  if g and id:match('^CP_')then prepareReplacementGear(id,g.t,Equip.Grade(g).id)end
+ end
+end
 local function changeGearPreset(hero,on,requestedGrade)
  assert(state.owned[hero]~=nil,'Choose a hero you own')
  settings.gearPresets=settings.gearPresets or{}
@@ -1822,7 +1881,7 @@ local function changeGearPreset(hero,on,requestedGrade)
     local g=state.gear[id]
     valid=valid and g~=nil and g.l==10 and g.t==types[i]and Equip.Grade(g).id==grade
    end
-   if valid then return false end
+   if valid then for i,id in ipairs(prior.ids)do prepareReplacementGear(id,types[i],grade)end;return false end
    state.equip[hero]=copied(prior.previous);settings.gearPresets[hero]=nil;prior=nil
   end
   local ids={}
@@ -1830,7 +1889,7 @@ local function changeGearPreset(hero,on,requestedGrade)
    local found
    for id,g in pairs(state.gear)do if not table.find(ids,id)and id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,id)then found=id;break end end
    if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,grade,10)end
-   table.insert(ids,found)
+   prepareReplacementGear(found,key,grade);table.insert(ids,found)
   end
   settings.gearPresets[hero]={previous=copied(state.equip[hero]or{'',''}),ids=ids}
   state.equip[hero]=copied(ids)
@@ -1893,6 +1952,7 @@ function app:setHeroGearType(hero,slot,key)
   if candidate:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,candidate)then id=candidate;break end
  end
  if not id then id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,grade,10)end
+ prepareReplacementGear(id,key,grade)
  local result=localCall('Gear','equip',hero,slot,id);assert(result.ok,result.msg)
  settings.showTeamGearCards=true;save(true);if self.updateGearCards then self:updateGearCards()end
  return id
@@ -1908,7 +1968,7 @@ for i,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do if not Equip.Defs[setti
 for i in pairs(settings.teamGearTypes)do if i~=1 and i~=2 then settings.teamGearTypes[i]=nil end end
 settings.teamGearPresetGrade=settings.teamGearPresetGrade=='S'and'S'or'X'
 if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
-app.beforeSave=function()app:reconcileGearTeam()end
+app.beforeSave=function()app:reconcileGearTeam();app:syncReplacementGearLocks()end
 if app:reconcileGearTeam()then save(true)end
 
 -- Local ability presentation follows native item definitions and battle-clock time.
@@ -2210,6 +2270,7 @@ for _,d in pairs(itemDefinitions)do if not stackGroups[d.field]then stackGroups[
 local function resetField(key)state[key]=copied(baseline[key])end
 local function detachItem(kind,id)
  if kind=='gear'then
+  if app:isGearProtected(id)then return false end
   state.gear[id]=nil
   for hero,slots in pairs(state.equip)do for slot,value in pairs(slots)do if value==id then slots[slot]=(baseline.equip and baseline.equip[hero]or{})[slot]or''end end end
  else
@@ -2261,7 +2322,14 @@ function app:clearGroup(group)
  elseif group=='Pet'then
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
- elseif group=='Gear'then settings.teamGearPreset=false;resetField('gear');resetField('equip');settings.gearPresets={}
+ elseif group=='Gear'then
+  settings.teamGearPreset=false
+  for id in pairs(state.gear)do
+   if not self:isGearProtected(id)then
+    if(baseline.gear or{})[id]then state.gear[id]=copied(baseline.gear[id])else detachItem('gear',id)end
+   end
+  end
+  for hero,preset in pairs(settings.gearPresets or{})do for _,id in ipairs(preset.ids)do if not state.gear[id]then settings.gearPresets[hero]=nil;break end end end
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end
  elseif group=='Charm'then resetField('petSkinOn');resetField('petSkinHide')end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
@@ -2287,7 +2355,7 @@ function app:clearType(group,key)
    for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
   end
  elseif group=='Pet'or group=='Gear'then
-  if group=='Gear'and settings.teamGearPreset and table.find(settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'},key)then self:releaseTeamGearPreset()end
+  if group=='Gear'and settings.teamGearPreset and table.find(settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'},key)then settings.teamGearPreset=false end
   local field=group=='Pet'and'petBag'or'gear'
   for id,item in pairs(state[field])do
    if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
@@ -2313,7 +2381,7 @@ function app:clearType(group,key)
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset;settings.teamGearPresetGrade=snapshot.teamGearPresetGrade or'X';settings.teamGearTypes=copied(snapshot.teamGearTypes)or{'eq_sb_cannon','eq_wb_carapace'}
+ local snapshot=self.undoClear;self.undoClear=nil;settings.lockReplacementGear=snapshot.lockReplacementGear;settings.replacementGearIds=copied(snapshot.replacementGearIds)or{};settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset;settings.teamGearPresetGrade=snapshot.teamGearPresetGrade or'X';settings.teamGearTypes=copied(snapshot.teamGearTypes)or{'eq_sb_cannon','eq_wb_carapace'}
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
@@ -2325,7 +2393,7 @@ function app:undoClearGroup()
 end
 applyTrade=function(session)
  -- Validate every outgoing entry before changing any inventory field.
- for _,item in ipairs(session.you.gear)do if not state.gear[item.id]then return false,'Gear is no longer available'end end
+ for _,item in ipairs(session.you.gear)do if not state.gear[item.id]then return false,'Gear is no longer available'end;if app:isGearProtected(item.id)then return false,'Unlock gear before trading'end end
  for _,item in ipairs(session.you.pets)do if not state.petBag[item.id]then return false,'Pet is no longer available'end end
  for _,item in ipairs(session.you.eggs)do
   local d=Pets.Stack[item.k]
@@ -2649,6 +2717,8 @@ local function selection(parent,row)
    local shown=app.statsForHero(state,hero);local summary,summaryWidth=line(1,24)
    text(summary,'Heroes stats · HP '..require(clientModule('Field')).Fmt(shown.hp)..' · ATK '..require(clientModule('Field')).Fmt(shown.atk),0,0,summaryWidth,24,11)
   end
+  local lockRow,lockWidth=line(1,32)
+  button(lockRow,settings.lockReplacementGear and'Lock replacements: ON'or'Lock replacements: OFF',0,0,lockWidth,32,function()app:setReplacementGearLock(not settings.lockReplacementGear);render()end,settings.lockReplacementGear and blue or surface).Name='LockReplacementGear'
   local actions,actionWidth=line(2,32)
   cycle(actions,'Grade',{'X','S'},function()return settings.teamGearPresetGrade end,function(v)app:setTeamGearPresetGrade(v)end,0,actionWidth).Name='TeamGearGrade'
   button(actions,'Open Heroes',actionWidth+8,0,actionWidth,32,function()openNative('Units')end)

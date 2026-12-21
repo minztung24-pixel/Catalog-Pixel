@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.14
+-- Catalog Pixel local catalog. v2.3.15
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -54,7 +54,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.14',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.15',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -209,11 +209,11 @@ local function qualityRange(grades,id)
  for i,g in ipairs(grades)do if g.id==id then return g.min,(grades[i-1]and grades[i-1].min or 1)end end
  error('Unknown quality: '..tostring(id))
 end
-local function rollGear(key,grade,level)
+local function rollGear(key,grade,level,replacementQ)
  local def=assert(Equip.Defs[key]);local lo,hi=qualityRange(Equip.Grades,grade)
  local stats={}
  -- One random percentile per piece keeps every stat inside the requested native grade.
- local q=grade=='X'and 1 or lo+(hi-lo)*(.08+math.random()*.84)
+ local q=replacementQ or(grade=='X'and 1 or lo+(hi-lo)*(.08+math.random()*.84))
  for _,stat in ipairs(def.stats)do local low,high=Equip.RollRange(key,stat);stats[stat]=low+(high-low)*q end
  if grade=='X'then stats.x=1 end
  local item={t=key,r=def.r,l=level,s=stats}

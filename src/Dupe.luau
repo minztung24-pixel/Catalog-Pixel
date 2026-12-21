@@ -10,6 +10,7 @@ for _,d in pairs(itemDefinitions)do if not stackGroups[d.field]then stackGroups[
 local function resetField(key)state[key]=copied(baseline[key])end
 local function detachItem(kind,id)
  if kind=='gear'then
+  if app:isGearProtected(id)then return false end
   state.gear[id]=nil
   for hero,slots in pairs(state.equip)do for slot,value in pairs(slots)do if value==id then slots[slot]=(baseline.equip and baseline.equip[hero]or{})[slot]or''end end end
  else
@@ -61,7 +62,14 @@ function app:clearGroup(group)
  elseif group=='Pet'then
   resetField('petBag');resetField('petId');resetField('petIndex');resetField('petSeq')
   resetField('petSkinOn');resetField('petSkinHide');restorePets()
- elseif group=='Gear'then settings.teamGearPreset=false;resetField('gear');resetField('equip');settings.gearPresets={}
+ elseif group=='Gear'then
+  settings.teamGearPreset=false
+  for id in pairs(state.gear)do
+   if not self:isGearProtected(id)then
+    if(baseline.gear or{})[id]then state.gear[id]=copied(baseline.gear[id])else detachItem('gear',id)end
+   end
+  end
+  for hero,preset in pairs(settings.gearPresets or{})do for _,id in ipairs(preset.ids)do if not state.gear[id]then settings.gearPresets[hero]=nil;break end end end
  elseif group=='Skin'then for key in pairs(skinFields)do resetField(key)end
  elseif group=='Charm'then resetField('petSkinOn');resetField('petSkinHide')end
  for field,kind in pairs(stackGroups)do if kind==group then resetField(field)end end
@@ -87,7 +95,7 @@ function app:clearType(group,key)
    for _,team in pairs(state.teams or{})do if type(team)=='table'then for i=#team,1,-1 do if team[i]==key then table.remove(team,i)end end end end
   end
  elseif group=='Pet'or group=='Gear'then
-  if group=='Gear'and settings.teamGearPreset and table.find(settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'},key)then self:releaseTeamGearPreset()end
+  if group=='Gear'and settings.teamGearPreset and table.find(settings.teamGearTypes or{'eq_sb_cannon','eq_wb_carapace'},key)then settings.teamGearPreset=false end
   local field=group=='Pet'and'petBag'or'gear'
   for id,item in pairs(state[field])do
    if not(baseline[field]or{})[id]and(item.k or item.t)==key then detachItem(field=='gear'and'gear'or'pet',id)end
@@ -113,7 +121,7 @@ function app:clearType(group,key)
 end
 function app:undoClearGroup()
  if not self.undoClear then return false end
- local snapshot=self.undoClear;self.undoClear=nil;settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset;settings.teamGearPresetGrade=snapshot.teamGearPresetGrade or'X';settings.teamGearTypes=copied(snapshot.teamGearTypes)or{'eq_sb_cannon','eq_wb_carapace'}
+ local snapshot=self.undoClear;self.undoClear=nil;settings.lockReplacementGear=snapshot.lockReplacementGear;settings.replacementGearIds=copied(snapshot.replacementGearIds)or{};settings.gearPresets=copied(snapshot.gearPresets);settings.teamGearPreset=snapshot.teamGearPreset;settings.teamGearPresetGrade=snapshot.teamGearPresetGrade or'X';settings.teamGearTypes=copied(snapshot.teamGearTypes)or{'eq_sb_cannon','eq_wb_carapace'}
  table.clear(state);for k,v in pairs(copied(baseline))do state[k]=v end
  for field,v in pairs(snapshot.patch or{})do
   if type(v)=='table'then state[field]=state[field]or{};for id,item in pairs(v)do state[field][id]=copied(item)end else state[field]=v end
@@ -125,7 +133,7 @@ function app:undoClearGroup()
 end
 applyTrade=function(session)
  -- Validate every outgoing entry before changing any inventory field.
- for _,item in ipairs(session.you.gear)do if not state.gear[item.id]then return false,'Gear is no longer available'end end
+ for _,item in ipairs(session.you.gear)do if not state.gear[item.id]then return false,'Gear is no longer available'end;if app:isGearProtected(item.id)then return false,'Unlock gear before trading'end end
  for _,item in ipairs(session.you.pets)do if not state.petBag[item.id]then return false,'Pet is no longer available'end end
  for _,item in ipairs(session.you.eggs)do
   local d=Pets.Stack[item.k]

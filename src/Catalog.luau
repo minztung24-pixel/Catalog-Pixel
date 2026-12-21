@@ -84,7 +84,7 @@ function app:setStorageUpgrade(kind,on)
 end
 function app:storageValue(kind)
  assert(kind=='Pet'or kind=='Gear','Unknown storage')
- local capacity=kind=='Pet'and Pets.Cap(state)or realMeta.BagCap(state)
+ local capacity=app.capacityFor(state,kind)
  local count=0;for _ in pairs(kind=='Pet'and state.petBag or state.gear)do count+=1 end
  local pin=settings.storagePins[kind]
  local shown=pin and pin.on and math.clamp(math.floor(tonumber(pin.value)or 0),0,capacity)or count
@@ -104,7 +104,7 @@ local function paintStorage(node,kind)
   node.Text='PET STORAGE  '..shown..' / '..cap
   node.TextColor3=shown>=cap and Kit.C.red or Kit.C.white
  else
-  local warn=realMeta.BagWarn(state)
+  local warn=cap-10
   node.Text='BAG '..shown..' / '..cap..(shown>=cap and '  FULL!'or shown>=warn and '  ALMOST FULL!'or '')
   node.TextColor3=shown>=cap and Kit.C.red or shown>=warn and Kit.C.orange or Kit.C.dim
  end
@@ -150,6 +150,53 @@ function app:setStoragePin(kind,on,value)
  for node,k in pairs(storageHeaders)do if k==kind then paintStorage(node,k)end end
  return self:storageValue(kind)
 end
+settings.replacementGearIds=settings.replacementGearIds or{}
+function app:isGearProtected(id)
+ local g=state.gear[id]
+ return g~=nil and(g.lk==true or(settings.lockReplacementGear==true and settings.replacementGearIds[id]==true))
+end
+function app:trackReplacementGear(id)
+ if type(id)~='string'or not id:match('^CP_')or not state.gear[id]then return end
+ settings.replacementGearIds[id]=true
+ if settings.lockReplacementGear then state.gear[id].lk=true end
+end
+function app:syncReplacementGearLocks()
+ for _,preset in pairs(settings.gearPresets or{})do for _,id in ipairs(preset.ids or{})do self:trackReplacementGear(id)end end
+ for _,hero in ipairs(state.team or{})do for _,id in ipairs(state.equip[hero]or{})do self:trackReplacementGear(id)end end
+ for id in pairs(settings.replacementGearIds)do
+  if not state.gear[id]then settings.replacementGearIds[id]=nil
+  elseif settings.lockReplacementGear then state.gear[id].lk=true end
+ end
+end
+function app:setReplacementGearLock(on)
+ self:syncReplacementGearLocks();settings.lockReplacementGear=on==true
+ for id in pairs(settings.replacementGearIds)do if state.gear[id]then state.gear[id].lk=on==true or nil end end
+ save(true);refreshNative();return settings.lockReplacementGear
+end
+local function prepareReplacementGear(id,key,grade)
+ local g=state.gear[id]
+ if grade=='S'then
+  local actual=math.floor(Equip.Quality(g)*100+.5)
+  local needs=g.cpReplacementPercent==nil or actual<97 or actual>99 or Equip.Grade(g).id~='S'
+  if needs then
+   local percent=math.random(97,99);local fixed,total=0,0
+   for _,stat in ipairs(Equip.Defs[key].stats)do local low,high=Equip.RollRange(key,stat);total+=1;if low>=high then fixed+=1 end end
+   assert(total>fixed,'Replacement S requires a variable stat range')
+   local q=(percent/100*total-fixed)/(total-fixed)
+   local fresh=rollGear(key,'S',10,q)
+   g.s=fresh.s;g.cpReplacementPercent=percent
+  end
+ else g.cpReplacementPercent=nil end
+ app:trackReplacementGear(id)
+end
+app.prepareReplacementGear=prepareReplacementGear
+app:syncReplacementGearLocks()
+for _,hero in ipairs(state.team or{})do
+ for _,id in ipairs(state.equip[hero]or{})do
+  local g=state.gear[id]
+  if g and id:match('^CP_')then prepareReplacementGear(id,g.t,Equip.Grade(g).id)end
+ end
+end
 local function changeGearPreset(hero,on,requestedGrade)
  assert(state.owned[hero]~=nil,'Choose a hero you own')
  settings.gearPresets=settings.gearPresets or{}
@@ -163,7 +210,7 @@ local function changeGearPreset(hero,on,requestedGrade)
     local g=state.gear[id]
     valid=valid and g~=nil and g.l==10 and g.t==types[i]and Equip.Grade(g).id==grade
    end
-   if valid then return false end
+   if valid then for i,id in ipairs(prior.ids)do prepareReplacementGear(id,types[i],grade)end;return false end
    state.equip[hero]=copied(prior.previous);settings.gearPresets[hero]=nil;prior=nil
   end
   local ids={}
@@ -171,7 +218,7 @@ local function changeGearPreset(hero,on,requestedGrade)
    local found
    for id,g in pairs(state.gear)do if not table.find(ids,id)and id:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,id)then found=id;break end end
    if not found then found='CP_'..H:GenerateGUID(false);state.gear[found]=rollGear(key,grade,10)end
-   table.insert(ids,found)
+   prepareReplacementGear(found,key,grade);table.insert(ids,found)
   end
   settings.gearPresets[hero]={previous=copied(state.equip[hero]or{'',''}),ids=ids}
   state.equip[hero]=copied(ids)
@@ -234,6 +281,7 @@ function app:setHeroGearType(hero,slot,key)
   if candidate:match('^CP_')and g.t==key and g.l==10 and Equip.Grade(g).id==grade and not realMeta.Wearer(state,candidate)then id=candidate;break end
  end
  if not id then id='CP_'..H:GenerateGUID(false);state.gear[id]=rollGear(key,grade,10)end
+ prepareReplacementGear(id,key,grade)
  local result=localCall('Gear','equip',hero,slot,id);assert(result.ok,result.msg)
  settings.showTeamGearCards=true;save(true);if self.updateGearCards then self:updateGearCards()end
  return id
@@ -249,5 +297,5 @@ for i,key in ipairs({'eq_sb_cannon','eq_wb_carapace'})do if not Equip.Defs[setti
 for i in pairs(settings.teamGearTypes)do if i~=1 and i~=2 then settings.teamGearTypes[i]=nil end end
 settings.teamGearPresetGrade=settings.teamGearPresetGrade=='S'and'S'or'X'
 if settings.teamGearPreset==nil then settings.teamGearPreset=next(settings.gearPresets or{})~=nil end
-app.beforeSave=function()app:reconcileGearTeam()end
+app.beforeSave=function()app:reconcileGearTeam();app:syncReplacementGearLocks()end
 if app:reconcileGearTeam()then save(true)end
