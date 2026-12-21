@@ -1,6 +1,10 @@
 # Catalog Pixel
 
-Current release: [Catalog Pixel 2.3.15](catalog-pixel-2.3.15.lua). The loader uses a versioned cache and pins the tested client revision.
+Current release: [Catalog Pixel 2.3.16](catalog-pixel-2.3.16.lua). The loader pins the tested client revision and uses a versioned cache.
+
+- **Hero Gear icons OFF** hides the icon rows only. Replacement gear continues its cooldown, native effect playback and Auto activation. ON reveals the retained rows at their current cooldown; toggling never resets the timer. Closing Catalog Pixel still restores native rows and effects.
+
+[2.3.16 validation](validation-2.3.16.json) includes the 2.3.15 regression checks and a live battle check of hidden cooldown progression, hidden Auto effect activation, repeat-activation blocking, unchanged native cooldown/stat data, ON restoration and saved OFF reload. The Auto input is isolated during that check; user profile and backup writes remain isolated until the corrected client is applied.
 
 - Gear and Pet preview storage starts at 100. Bigger Bag adds 250 and More Pet Storage adds 100 independently; preview VIP rank does not add storage.
 - Gear > Equip includes **Lock replacements**. ON applies the native padlock to replacement copies and preserves them through Gear / Dupe cleanup. OFF unlocks those copies. The setting and locks persist after script reload.
@@ -11,7 +15,7 @@ Current release: [Catalog Pixel 2.3.15](catalog-pixel-2.3.15.lua). The loader us
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.15.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.16.lua"))()
 ```
 
 - Gear now opens on Add, with all quantity shortcuts (1, 10, 20, 50, 70, 100), grade, level and Add to Bag visible together. Equip, Storage and Clear are separate tabs. Clear exposes selected-type cleanup, all-Gear cleanup and Undo directly. The Gear catalog is shorter to give these controls enough room in both Mini and Full.

@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.15
+-- Catalog Pixel local catalog. v2.3.16
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -55,7 +55,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.15',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.16',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -248,7 +248,7 @@ function app:spawnUnit(key,n,level)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes · max +5');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes Â· max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}
@@ -2050,7 +2050,7 @@ do
  end
  function app:activateGear(view,key)
   if type(view)~='table'then view=field.View(view)end
-  if self.dead or not settings.showTeamGearCards or not view or not controlled[view]or not view.root.Parent or not ownedType(view,key)then return false end
+  if self.dead or not view or not controlled[view]or not view.root.Parent or not ownedType(view,key)then return false end
   local status=self:gearCooldown(view,key)
   if not status or not status.ready then return false end
   local targets={}
@@ -2098,7 +2098,7 @@ do
   end
   for row,record in pairs(nativeRows)do if not row.Parent then record.watch:Disconnect();nativeRows[row]=nil end end
   local active={};table.clear(controlled)
-  if settings.showTeamGearCards then for _,descriptor in pairs(descriptors)do
+  for _,descriptor in pairs(descriptors)do
    local view=descriptor.v;local card=descriptor.card
    if descriptor.mine and view.side=='team'and view.alive and not view.summon and card.Parent and state.owned[view.key]~=nil then
     controlled[view]=true;active[card]=true;local entry=gearCards[card]
@@ -2109,6 +2109,8 @@ do
      entry={root=root,native=original,visible=original.Visible,cells={}};gearCards[card]=entry
      original.Visible=false
     end
+    -- Visibility never owns the ability lifecycle or its cooldown records.
+    entry.root.Visible=settings.showTeamGearCards==true
     entry.root.Position=descriptor.gearRow.Position;entry.root.Size=descriptor.gearRow.Size
     local parts={view.key,tostring(view)}
     for slot=1,2 do local id=(state.equip[view.key]or{})[slot];local gear=id and state.gear[id];table.insert(parts,gear and(id..':'..gear.t..':'..tostring(gear.r))or'-')end
@@ -2137,20 +2139,20 @@ do
      if replacement(view)and ctx.data().auto==true and app:gearCooldown(view,key).ready then task.defer(function()app:activateGear(view,key)end)end
     end
    end
-  end end
+  end
   for card,entry in pairs(gearCards)do if not active[card]then release(card,entry)end end
  end
  function app:setGearCards(on)
   settings.showTeamGearCards=on==true;save(true);self:updateGearCards();return settings.showTeamGearCards
  end
- app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent then table.insert(list,entry.root)end end;return list end
+ app.gearCardRows=function()local list={};for _,entry in pairs(gearCards)do if entry.root.Parent and entry.root.Visible then table.insert(list,entry.root)end end;return list end
  app.battleCards=battleCards
  local original=require(clientModule('GearAbilityEffects')).Event
  if type(hookfunction)=='function'then
   local previous
   local ok,prior=pcall(hookfunction,original,function(payload)
    local view=payload and field.View(payload.src)
-   if not app.dead and settings.showTeamGearCards and view and controlled[view]and replacement(view)then return end
+   if not app.dead and view and controlled[view]and replacement(view)then return end
    return previous(payload)
   end)
   if ok and type(prior)=='function'then previous=prior;table.insert(app.restoreCallbacks,function()hookfunction(original,prior)end)end

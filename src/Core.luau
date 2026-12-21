@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.15
+-- Catalog Pixel local catalog. v2.3.16
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -54,7 +54,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.15',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.16',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -247,7 +247,7 @@ function app:spawnUnit(key,n,level)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes · max +5');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes Â· max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}
