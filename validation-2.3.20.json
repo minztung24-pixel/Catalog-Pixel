@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "errors": [],
+  "appliedVersion": "2.3.20",
+  "applied": true,
+  "finished": true,
+  "settingsUnchanged": true,
+  "version": "2.3.20",
+  "gearType": "eq_wb_carapace",
+  "checks": {
+    "Base capacity ignores preview VIP and pass bonuses are independent": {
+      "ok": true
+    },
+    "OFF permits clearing exact type; undo restores lock state consistently": {
+      "ok": true
+    },
+    "Clear type and Clear ALL preserve locked ID and equipped slot": {
+      "ok": true
+    },
+    "Team replacements use the same lock and S policy": {
+      "ok": true
+    },
+    "Lock uses native lk flag and protects only replacement copies": {
+      "ok": true
+    },
+    "Manual HUD Power sync updates only own roster and restores on OFF": {
+      "ok": true
+    },
+    "Application errors remain empty": {
+      "ok": true
+    },
+    "Every native gear type supports replacement S 97 to 99": {
+      "ok": true
+    },
+    "Pending roster Trade is cancelled by Cancel, bot removal and replacement": {
+      "ok": true
+    },
+    "Lock and replacement rolls survive script reload": {
+      "ok": true
+    },
+    "Trade Auto Accept is opt-in and uses three seconds": {
+      "ok": true
+    },
+    "OFF hides rows but preserves cooldown and native rows stay hidden": {
+      "ok": true
+    },
+    "Replacement S is 97 to 99 while ordinary spawn keeps native random range": {
+      "ok": true
+    },
+    "Secret profiles randomize within correlated ranges and manual inputs persist": {
+      "ok": true
+    },
+    "Native In This Server renders VIP ranks 1 to 15 and one Secret bot row": {
+      "ok": true
+    }
+  },
+  "gearTypes": 168,
+  "nativeErrors": [],
+  "clientBytes": 212209,
+  "clientSha256": "82ae75ac5d40811c5f3a83848d7c87040fb23c411fbc542676b34c90bfff7891",
+  "validatedAt": "2026-12-21T23:42:59.441747+00:00",
+  "delivery": "GitHub release 2.3.20; versioned cache and pinned client revision",
+  "regressionInputIdentity": "executor identity, restored after each native callback",
+  "limitations": [
+    "Local preview only; no outgoing trade request is sent to a real player.",
+    "Script reload tested; real game reconnect not forced."
+  ],
+  "physicalInputVerification": {
+    "userConfirmed": true,
+    "botRowExpands": true,
+    "tradeOpensAfterDelay": true,
+    "probeErrors": []
+  }
+}

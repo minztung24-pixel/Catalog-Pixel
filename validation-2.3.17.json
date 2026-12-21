@@ -1,0 +1,79 @@
+{
+  "ok": true,
+  "errors": [],
+  "appliedVersion": "2.3.17",
+  "applied": true,
+  "finished": true,
+  "settingsUnchanged": true,
+  "version": "2.3.17",
+  "gearType": "eq_wb_carapace",
+  "checks": {
+    "Base capacity ignores preview VIP and pass bonuses are independent": {
+      "ok": true
+    },
+    "OFF permits clearing exact type; undo restores lock state consistently": {
+      "ok": true
+    },
+    "Clear type and Clear ALL preserve locked ID and equipped slot": {
+      "ok": true
+    },
+    "Team replacements use the same lock and S policy": {
+      "ok": true
+    },
+    "Lock uses native lk flag and protects only replacement copies": {
+      "ok": true
+    },
+    "Application errors remain empty": {
+      "ok": true
+    },
+    "Every native gear type supports replacement S 97 to 99": {
+      "ok": true
+    },
+    "Lock and replacement rolls survive script reload": {
+      "ok": true
+    },
+    "Trade Auto Accept is opt-in and uses three seconds": {
+      "ok": true
+    },
+    "OFF hides rows but preserves cooldown and native rows stay hidden": {
+      "ok": true
+    },
+    "Replacement S is 97 to 99 while ordinary spawn keeps native random range": {
+      "ok": true
+    },
+    "Secret profiles randomize within correlated ranges and manual inputs persist": {
+      "ok": true
+    },
+    "Native In This Server renders VIP ranks 1 to 15 and one Secret bot row": {
+      "ok": true
+    }
+  },
+  "gearTypes": 168,
+  "nativeErrors": [],
+  "clientSha256": "1a0d621482b30d6d6dde6d0775fb0ac30e404be483e62f5be5dfc51375ae3598",
+  "clientBytes": 206474,
+  "validatedAt": "2026-12-21T22:51:58.971911+00:00",
+  "delivery": "standalone local script; GitHub loader remains 2.3.16",
+  "randomProfilesChecked": 500,
+  "vipRanksChecked": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "limitations": [
+    "Changes are local previews. Native combat, entitlements and other players are unchanged.",
+    "Settings reload tested; real game reconnect not forced."
+  ]
+}

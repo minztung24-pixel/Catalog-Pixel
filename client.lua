@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.16
+-- Catalog Pixel local catalog. v2.3.20
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -55,7 +55,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.16',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.20',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -248,7 +248,7 @@ function app:spawnUnit(key,n,level)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes Â· max +5');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes · max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}
@@ -745,6 +745,7 @@ end
 table.insert(app.restoreCallbacks,restorePets)
 app.forwardPetEvent=forwardPetEvent
 local tradeEpoch=0
+local autoReadyEpoch=0
 local function finishIfReady()
  if not tradeState or not(tradeState.youReady and tradeState.themReady)then return end
  local session=tradeState;tradeEpoch+=1;local token=tradeEpoch
@@ -759,32 +760,46 @@ local function finishIfReady()
  end)
 end
 local function refreshTrade()
+ autoReadyEpoch+=1
  tradeEpoch+=1
  if tradeState then tradeState.countdown=nil;native.Show(copied(tradeState));finishIfReady()end
 end
 function app:openTrade(name)
+ self.pendingBotTradeRequest=nil
+ autoReadyEpoch+=1
  self.lastTradeDone=false
  settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save(true)
  tradeState={partner=settings.partner~=''and settings.partner or'Local Bot',you=empty(),them=empty(),youReady=false,themReady=false}
  native.Show(copied(tradeState));return tradeState
 end
 function app:partnerReady()if tradeState then tradeState.themReady=not tradeState.themReady;refreshTrade()end end
+local function queueBotReady(session,requiresReady)
+ if not settings.tradeAutoAccept then return end
+ autoReadyEpoch+=1;local token=autoReadyEpoch
+ task.delay(3,function()
+  if app.dead or token~=autoReadyEpoch or not settings.tradeAutoAccept or tradeState~=session or session.themReady or(requiresReady and not session.youReady)then return end
+  session.themReady=true;refreshTrade()
+ end)
+end
+function app:setTradeAutoAccept(on)
+ settings.tradeAutoAccept=on==true;autoReadyEpoch+=1;save(true)
+ if settings.tradeAutoAccept and tradeState and tradeState.youReady and not tradeState.themReady then queueBotReady(tradeState,true)end
+ return settings.tradeAutoAccept
+end
 local function tradeCall(action,kind,id,count)
  if action=='yes'then
   local session=app:openTrade(settings.partner)
-  task.delay(2,function()if not app.dead and tradeState==session then session.themReady=true;refreshTrade()end end)
+  queueBotReady(session,false)
   return {ok=true}
  end
  if action=='no'then return {ok=true}end
  if action=='ask'then app:inviteBot();return {ok=true}end
- if action=='cancel'then tradeState=nil;native.Event('closed',{msg='Local trade closed'});return {ok=true}end
+ if action=='cancel'then app.pendingBotTradeRequest=nil;autoReadyEpoch+=1;tradeState=nil;native.Event('closed',{msg='Local trade closed'});return {ok=true}end
  if not tradeState then return {ok=false,msg='Open a local trade first'}end
  if action=='ready'then
   local session=tradeState;session.youReady=kind==true;refreshTrade()
   if session.youReady and not session.themReady then
-   task.delay(2,function()
-    if not app.dead and tradeState==session and session.youReady then session.themReady=true;refreshTrade()end
-   end)
+   queueBotReady(session,true)
   end
   return {ok=true}
  end
@@ -863,6 +878,7 @@ localCall=function(channel,action,a,b,c)
  save(true);task.defer(refreshNative);return {ok=true}
 end
 function app:inviteBot()
+ self.pendingBotTradeRequest=nil
  assert(self.bot,'Spawn the local bot first')
  self.invitedId=self.bot.id
  native.Event('request',{fromId=self.bot.id,from=self.bot.name,time=30})
@@ -1430,12 +1446,11 @@ function app:refreshGiftBot()
  if avatar then watchBotAvatar(avatar)end
 end
 function app:resolveBotAvatar(bot)
- local cached=avatarCache[bot.name:lower()]
- if cached then bot.avatarId=cached.id;bot.avatarImage=cached.image;self:refreshGiftBot()end
  task.spawn(function()
-  local ok,id=true,bot.avatarId
-  if not id then ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)end
+  local ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)
   if not ok or app.dead or app.bot~=bot then return end
+  local cached=avatarCache[bot.name:lower()]
+  if cached and cached.id==id then bot.avatarImage=cached.image end
   bot.avatarId=id;app:refreshGiftBot()
   for attempt=1,3 do
    local ready,image
@@ -1446,10 +1461,15 @@ function app:resolveBotAvatar(bot)
   end
   avatarCache[bot.name:lower()]={id=id,image=bot.avatarImage}
   app:refreshGiftBot()
-  local notice=app.joinNotice
-  if notice and notice.Parent then
+  local image=botAvatarImage(bot)
+  local loaded=pcall(function()game:GetService('ContentProvider'):PreloadAsync({image})end)
+  if app.dead or app.bot~=bot then return end
+  local notice=bot.notice
+  if loaded and notice and notice==app.joinNotice and notice.Parent then
    local avatar=notice:FindFirstChild('Face_1',true)or notice:FindFirstChild('Avatar',true)
-   if avatar then avatar.Image=botAvatarImage(bot)end
+   if avatar then avatar.Image=image end
+   notice.Visible=true;bot.noticeShown=true
+   task.delay(6,function()if notice.Parent then notice:Destroy()end end)
   end
  end)
 end
@@ -2838,10 +2858,14 @@ function app:updateFriendBoost()
  end
 end
 function app:removeBot()
+ self.pendingBotTradeRequest=nil
+ if self.collapseBotRoster then self:collapseBotRoster()end
+ if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
  if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
  local old=self.bot;self.bot=nil;self.friendPercent=nil
  self:updateBotStatus()
  if old and self.onBotChanged then self:onBotChanged(old)end
+ if self.refreshPlayersRoster then self:refreshPlayersRoster()end
  if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
  restoreFriendLabels()
  if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
@@ -2849,10 +2873,12 @@ function app:removeBot()
 end
 function app:spawnBot(name)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
- settings.partner=name;settings.botLevel=nil;save(true)
+ settings.partner=name;save(true)
+ if self.collapseBotRoster then self:collapseBotRoster(true)end
  if self.bot then self:removeBot()end
  self.bot={name=name,id=-100}
  self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
+ if self.buildBotProfile then self:buildBotProfile(self.bot)end
  self:updateBotStatus()
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
@@ -2866,22 +2892,25 @@ function app:spawnBot(name)
  if template then
   notice=template:Clone()
   if notice then
-   notice.Name='BotJoined';notice.AnchorPoint=Vector2.new(.5,0);notice.Size=UDim2.fromOffset(400,60);notice.Position=UDim2.new(.5,0,0,16);notice.Visible=true;notice.Parent=gui
+   notice.Name='BotJoined';notice.AnchorPoint=Vector2.new(.5,0);notice.Size=UDim2.fromOffset(400,60);notice.Position=UDim2.new(.5,0,0,16);notice.Visible=false
    avatar=notice:FindFirstChild('Face_1',true);label=notice:FindFirstChild('ToastTitle',true)
+   if avatar then avatar.Image=''end
+   notice.Parent=gui
    self.nativeJoinTemplate=true
   end
  end
  if not notice then
-  notice=make('Frame',gui,{Name='BotJoined',Size=UDim2.fromOffset(400,60),Position=UDim2.new(.5,-200,0,16),BackgroundColor3=Color3.fromRGB(18,21,29)})
+  notice=make('Frame',gui,{Name='BotJoined',Visible=false,Size=UDim2.fromOffset(400,60),Position=UDim2.new(.5,-200,0,16),BackgroundColor3=Color3.fromRGB(18,21,29)})
   make('UICorner',notice,{CornerRadius=UDim.new(0,8)})
-  avatar=make('ImageLabel',notice,{Name='Avatar',BackgroundTransparency=1,Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(12,12),Image='rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150'})
+  avatar=make('ImageLabel',notice,{Name='Avatar',BackgroundTransparency=1,Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(12,12),Image=''})
   make('UICorner',avatar,{CornerRadius=UDim.new(1,0)})
   label=text(notice,'@'..name..' joined you',60,0,328,60,20);label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
  end
  if label then label.Text='@'..name..' joined you'end
  self.joinNotice=notice
+ self.bot.notice=notice
  self:resolveBotAvatar(self.bot)
- task.delay(6,function()if notice.Parent then notice:Destroy()end end)
+ if self.refreshPlayersRoster then self:refreshPlayersRoster()end
  tell('Bot joined · local preview');return self.bot
 end
 local boostClock=0
@@ -2889,21 +2918,44 @@ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(fun
  if os.clock()-boostClock>.5 then boostClock=os.clock();app:updateFriendBoost()end
 end))
 local function tradePage()
- text(page,'Trade bot · Local',0,0,W,24,14)
- local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username';target.Name='TradeBotUsername'
- local half=(W-8)/2
- local join=button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue);join.Name='TradeBotJoin'
- local remove=button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end);remove.Name='TradeBotRemove'
- button(page,'Bot invites you',0,126,half,36,function()app:inviteBot()end,blue)
- button(page,'Open Trade',half+8,126,half,36,function()app:openTrade(target.Text)end)
- button(page,'Partner Ready',0,172,half,36,function()app:partnerReady()end)
- button(page,'Cancel Trade',half+8,172,half,36,function()localCall('Trade','cancel')end)
- local botStatus=text(page,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,216,W,24,11);botStatus.Name='TradeBotStatus'
- text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,245,W,36,11)
- button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
- button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
- button(page,'Open Gear',0,332,half,34,function()openNative('Gear')end)
- button(page,'Open Heroes',half+8,332,half,34,function()openNative('Units')end).Name='TradeOpenHeroes'
+ local root=make('ScrollingFrame',page,{Name='TradeTools',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.fromOffset(0,434),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y})
+ local width=W-8;local half=(width-8)/2
+ text(root,'Trade bot - Local',0,0,width,24,14)
+ local target=box(root,settings.partner or'',0,32,width,36);target.PlaceholderText='Username';target.Name='TradeBotUsername'
+ local function ensureBot()
+  local name=target.Text:match('^%s*(.-)%s*$'):gsub('^@+','')
+  assert(name~='','Enter a username')
+  if not app.bot or app.bot.name~=name then app:spawnBot(name)end
+  return app.bot
+ end
+ button(root,'Bot join',0,76,half,36,function()app:spawnBot(target.Text)end,blue).Name='TradeBotJoin'
+ button(root,'Bot invites you',half+8,76,half,36,function()ensureBot();app:inviteBot()end).Name='TradeInvite'
+ button(root,'Open Trade',0,120,half,36,function()local bot=ensureBot();app:openTrade(bot.name)end,blue).Name='TradeOpen'
+ button(root,'Remove bot',half+8,120,half,36,function()app:removeBot()end).Name='TradeBotRemove'
+ button(root,settings.tradeAutoAccept and'Bot Auto Accept: ON'or'Bot Auto Accept: OFF',0,164,width,32,function()app:setTradeAutoAccept(not settings.tradeAutoAccept);render()end,settings.tradeAutoAccept and blue or surface).Name='TradeAutoAccept'
+ text(root,'ON: bot accepts after 3 seconds. OFF: use Partner Ready.',0,200,width,26,10)
+ button(root,'Partner Ready',0,232,half,34,function()app:partnerReady()end)
+ button(root,'Cancel Trade',half+8,232,half,34,function()localCall('Trade','cancel')end)
+ text(root,app.bot and('@'..app.bot.name..' - +5% - available in Gift')or'No bot joined',0,274,width,24,11).Name='TradeBotStatus'
+ button(root,app.tradeProfileOpen and'Hide bot settings'or'Bot settings',0,306,half,32,function()app.tradeProfileOpen=not app.tradeProfileOpen;render()end,app.tradeProfileOpen and blue or surface).Name='TradeProfileToggle'
+ button(root,'Open Players',half+8,306,half,32,function()app:openPlayersRoster()end).Name='OpenPlayersRoster'
+ local y=346
+ if app.tradeProfileOpen then
+  button(root,settings.botRosterEnabled and'Bot in Players: ON'or'Bot in Players: OFF',0,y,width,32,function()app:setBotRoster(not settings.botRosterEnabled);render()end,settings.botRosterEnabled and blue or surface).Name='BotRosterToggle';y+=40
+  button(root,settings.botRandomProfile and'Random profile: ON'or'Random profile: OFF',0,y,width,32,function()app:setBotRandom(not settings.botRandomProfile);render()end,settings.botRandomProfile and blue or surface).Name='BotRandomToggle';y+=40
+  text(root,'Level',0,y,half,18,11);text(root,'Power (e.g. 200.5K)',half+8,y,half,18,11);y+=22
+  local level=box(root,settings.botManualLevel or 120,0,y,half,32);level.Name='BotLevelInput'
+  local power=box(root,settings.botManualPower or 180000,half+8,y,half,32);power.Name='BotPowerInput';y+=40
+  level.TextEditable=not settings.botRandomProfile;power.TextEditable=not settings.botRandomProfile
+  local apply=button(root,'Apply manual stats',0,y,width,32,function()app:setBotManual(level.Text,power.Text);render()end);apply.Name='ApplyBotStats';apply.Interactable=not settings.botRandomProfile;y+=40
+  local profile=app.bot and app.bot.profile
+  text(root,profile and(Defs.Chars[profile.fav].name..' - LV '..profile.level..' - '..Kit.short(profile.power)..((profile.vipLevel or 0)>0 and' - VIP '..profile.vipLevel or' - No VIP'))or'Random: Secret portrait, Lv 90-170, Power 110.1K-300.2K, VIP 0-4',0,y,width,36,10).Name='BotProfileSummary';y+=44
+ end
+ button(root,'Open Bag',0,y,half,34,function()openNative('Item')end)
+ button(root,'Open Pets',half+8,y,half,34,function()openNative('Pet')end);y+=42
+ button(root,'Open Gear',0,y,half,34,function()openNative('Gear')end)
+ button(root,'Open Heroes',half+8,y,half,34,function()openNative('Units')end).Name='TradeOpenHeroes'
+ root.CanvasSize=UDim2.fromOffset(0,y+42)
 end
 
 local dupeGroup='Units'
@@ -3048,6 +3100,7 @@ function app:applyHUD(key,value)
  end
  assert(count>0,'No visible native HUD target for '..key)
  if key=='gems'or key=='paidGems'then refreshNative()end
+ if key=='power'and self.refreshPlayersRoster then self:refreshPlayersRoster()end
  tell('Applied '..key..' display');return count
 end
 function app:resetHUD()
@@ -3055,19 +3108,24 @@ function app:resetHUD()
  local real=ctx.data();if hudRefs.xp and hudRefs.xp.set then local level=real.level or 1;pcall(require(clientModule('UI')).Xp,{level=level,xp=real.xp or 0})end
  for _,key in ipairs({'gems','paidGems'})do state[key]=real[key]end
  settings.hud={};save(true);refreshNative()
+ if self.refreshPlayersRoster then self:refreshPlayersRoster()end
 end
 local function hudPage()
+ local root=make('ScrollingFrame',page,{Name='HudTools',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,CanvasSize=UDim2.fromOffset(0,478),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y})
  local fields={{'Player level','level'},{'Unit level','unitLevel'},{'Blue gems','gems'},{'Pink gems','paidGems'},{'Combat power','power'},{'Wave','wave'},{'XP %','xp'},{'Best','best'}}
  local edits={}
  for i,field in ipairs(fields)do
-  local label,key=field[1],field[2];local y=(i-1)*48
-  text(page,label,0,y,W*.39,32,12)
-  local b=box(page,settings.hud[key]or(key=='power'and realMeta.TeamPower(ctx.data()))or ctx.data()[key]or 0,W*.4,y,W*.33,32);edits[key]=b;b.Name='HUD_'..key
-  button(page,'Apply',W*.76,y,W*.24,32,function()app:applyHUD(key,b.Text)end).Name='ApplyHUD_'..key
+  local label,key=field[1],field[2];local y=(i-1)*48+(i>5 and 36 or 0);local width=W-8
+  text(root,label,0,y,width*.39,32,12)
+  local b=box(root,settings.hud[key]or(key=='power'and realMeta.TeamPower(ctx.data()))or ctx.data()[key]or 0,width*.4,y,width*.33,32);edits[key]=b;b.Name='HUD_'..key
+  button(root,'Apply',width*.76,y,width*.24,32,function()app:applyHUD(key,b.Text)end).Name='ApplyHUD_'..key
  end
- local bottom=#fields*48+16
- button(page,'Apply All',0,bottom,(W-8)/2,34,function()for k,b in pairs(edits)do app:applyHUD(k,b.Text)end end,blue)
- button(page,'Reset HUD',(W+8)/2,bottom,(W-8)/2,34,function()app:resetHUD()end)
+ local sync;sync=button(root,settings.syncRosterPower and'Sync Players power: ON'or'Sync Players power: OFF',0,228,W-8,28,function()
+  app:setRosterPowerSync(not settings.syncRosterPower);sync.Text=settings.syncRosterPower and'Sync Players power: ON'or'Sync Players power: OFF';sync.BackgroundColor3=settings.syncRosterPower and blue or surface
+ end,settings.syncRosterPower and blue or surface);sync.Name='SyncRosterPower'
+ local bottom=#fields*48+52
+ button(root,'Apply All',0,bottom,(W-16)/2,34,function()for k,b in pairs(edits)do app:applyHUD(k,b.Text)end end,blue)
+ button(root,'Reset HUD',(W)/2,bottom,(W-16)/2,34,function()app:resetHUD()end)
 end
 
 -- Synchronize local presentation adapters without changing server ownership/settings.
@@ -3228,6 +3286,172 @@ end
  app.previewSpeedButton=function()return speedRoot end
  app.speedPreviewStatus=function()return {speed=clock.speed,rate=clock.k,selected=settings.previewSpeed,taps=app.metrics.speedTaps or 0,pass=speedEnabled()}end
  app:syncPassViews()
+end)()
+
+-- Adapt native roster entries; native rows render fighter faces and every VIP badge.
+;(function()
+ local roster=require(clientModule('PlayersUI'))
+ local secrets={}
+ for key,def in pairs(Defs.Chars)do if(def.born and not def.divine)or def.rarity==5 then table.insert(secrets,key)end end
+ table.sort(secrets);assert(#secrets>0,'Secret roster portraits unavailable')
+ function app:randomBotProfile()
+  local level=math.random(90,170)
+  local t=math.clamp((level-90)/80+(math.random()-.5)*.16,0,1)
+  return {fav=secrets[math.random(1,#secrets)],level=level,power=math.floor((110100+190100*t)/100+.5)*100,vipLevel=math.random(0,4)}
+ end
+ function app:buildBotProfile(bot)
+  if settings.botRandomProfile then bot.profile=self:randomBotProfile()
+  else bot.profile={fav=bot.profile and bot.profile.fav or secrets[math.random(1,#secrets)],level=settings.botManualLevel or 120,power=settings.botManualPower or 180000,vipLevel=bot.profile and bot.profile.vipLevel or 0}end
+  return bot.profile
+ end
+ function app:setBotRoster(on)
+  if not on and self.collapseBotRoster then self:collapseBotRoster()end
+  settings.botRosterEnabled=on==true;save(true);self:refreshPlayersRoster();return settings.botRosterEnabled
+ end
+ function app:setBotRandom(on)
+  settings.botRandomProfile=on==true
+  if self.bot then self:buildBotProfile(self.bot)end
+  save(true);self:refreshPlayersRoster();return settings.botRandomProfile
+ end
+ function app:setBotManual(level,power)
+  local raw=tostring(power):lower():gsub('[,%s]','');local scale=raw:match('k$')and 1000 or raw:match('m$')and 1000000 or 1
+  local value=tonumber((raw:gsub('[km]$','')))
+  level=tonumber(level);assert(level and value and level==level and value==value,'Enter a valid Level and Power')
+  settings.botManualLevel=math.clamp(math.floor(level),1,9999);settings.botManualPower=math.clamp(math.floor(value*scale+.5),0,1e12)
+  if self.bot and not settings.botRandomProfile then self:buildBotProfile(self.bot)end
+  save(true);self:refreshPlayersRoster()
+ end
+ function app:rosterEntries(entries)
+  self.metrics.rosterCalls=(self.metrics.rosterCalls or 0)+1
+  local list={}
+  for _,entry in ipairs(entries)do
+   local row=table.clone(entry)
+   if row.id==player.UserId then
+    row.vip=Defs.HasPass(state,'vip');row.vipLevel=Defs.VipLevel(state)
+    if settings.syncRosterPower and type(settings.hud.power)=='number'then row.power=settings.hud.power end
+   end
+   table.insert(list,row)
+  end
+  local bot=self.bot
+  if bot and settings.botRosterEnabled then
+   local profile=bot.profile or self:buildBotProfile(bot)
+   local vip=math.clamp(math.floor(profile.vipLevel or 0),0,4)
+   table.insert(list,{p=bot.player,id=bot.id,name=bot.name,fav=profile.fav,favEvo=false,level=profile.level,power=profile.power,vip=vip>0,vipLevel=vip,me=false,duel=false,sovereign=false})
+  end
+  self.metrics.rosterCount=#list
+  return list
+ end
+ local seen={}
+ local function findList(fn,depth)
+  if type(fn)~='function'or seen[fn]or depth>4 then return end;seen[fn]=true
+  if debug.info(fn,'n')=='ListPlayers'then return fn end
+  for _,value in pairs(debug.getupvalues(fn))do local result=findList(value,depth+1);if result then return result end end
+ end
+ local target=findList(roster.Refresh,0);assert(target,'Native Players roster adapter unavailable')
+ local previous
+ previous=hookfunction(target,function()
+  local list=previous()
+  return app.dead and list or app:rosterEntries(list)
+ end)
+ local function callRoster(fn)
+  local identity=type(getthreadidentity)=='function'and getthreadidentity()
+  local scoped=identity and type(setthreadidentity)=='function'
+  if scoped then setthreadidentity(2)end
+  local ok,result=pcall(fn)
+  if scoped then setthreadidentity(identity)end
+  if not ok then error(result,0)end
+  return result
+ end
+ -- Input events otherwise inherit the executor identity which created the native
+ -- screen. Vide rebuilds rows synchronously here and its lazy VipBadge require
+ -- must run with the same identity as a normal game UI event.
+ local rosterInputs={}
+ local function restoreInput(fn,record)
+  hookfunction(fn,record.original);rosterInputs[fn]=nil
+ end
+ local function bindRosterInputs()
+  for fn,record in pairs(rosterInputs)do if not record.button:IsDescendantOf(player.PlayerGui)then restoreInput(fn,record)end end
+  local drop=ctx.hud:FindFirstChild('PlayersDrop',true)
+  if not drop then return end
+  for _,button in ipairs(drop:GetDescendants())do
+   if button:IsA('GuiButton')then
+    for _,connection in ipairs(getconnections(button.Activated))do
+     local fn=connection.Function
+     if fn and not rosterInputs[fn]and tostring(debug.info(fn,'s')):find('PlayersUI',1,true)then
+      local original
+      original=hookfunction(fn,function(...)
+       local args=table.pack(...)
+       return callRoster(function()return original(table.unpack(args,1,args.n))end)
+      end)
+      rosterInputs[fn]={button=button,original=original}
+     end
+    end
+   end
+  end
+ end
+ function app:refreshPlayersRoster()if not self.dead then callRoster(roster.Refresh);bindRosterInputs()end end
+ function app:openPlayersRoster()
+  local drop=ctx.hud:FindFirstChild('PlayersDrop',true)
+  if drop and drop.Visible then callRoster(roster.Refresh)else callRoster(roster.Toggle)end
+  bindRosterInputs()
+ end
+ function app:collapseBotRoster(force)
+  local drop=ctx.hud:FindFirstChild('PlayersDrop',true)
+  local row=drop and drop:FindFirstChild('Player_-100',true)
+  if drop and drop.Visible and(force or row and row:FindFirstChild('Actions',true))then
+   callRoster(roster.Close);callRoster(roster.Toggle)
+  end
+ end
+ function app:setRosterPowerSync(on)
+  settings.syncRosterPower=on==true;save(true);self:refreshPlayersRoster();return settings.syncRosterPower
+ end
+ local actions=nativeConstant(clientModule('PlayersUI'),function(t)return type(rawget(t,'trade'))=='function'and type(rawget(t,'challenge'))=='function'end)
+ assert(actions,'Native roster actions unavailable')
+ local function route(original,handler)
+  local prior
+  prior=hookfunction(original,function(id,...)
+   if not app.dead and id==-100 then if app.bot then return handler(app.bot,...)end;return end
+   return prior(id,...)
+  end)
+  table.insert(app.restoreCallbacks,function()hookfunction(original,prior)end)
+ end
+ function app:requestBotTrade()
+  local bot=assert(self.bot,'Join the local bot first')
+  if self.tradeState()then tell('A trade is already open');return false end
+  if self.pendingBotTradeRequest and self.pendingBotTradeRequest.bot==bot then return false end
+  local ticket={bot=bot,at=os.clock()+3};self.pendingBotTradeRequest=ticket
+  self.lastBotTradeToast='ASKED '..string.upper(bot.name)..' TO TRADE - WAITING FOR AN ANSWER'
+  require(clientModule('UI')).Toast(self.lastBotTradeToast,Kit.C.cyan)
+  task.delay(3,function()
+   if self.dead or self.bot~=bot or self.pendingBotTradeRequest~=ticket then return end
+   self.pendingBotTradeRequest=nil
+   if not self.tradeState()then self:openTrade(bot.name)end
+  end)
+  return true
+ end
+ route(actions.trade,function()return app:requestBotTrade()end)
+ local function profileInfo(bot)
+  local p=bot.profile
+  tell('@'..bot.name..' · LV '..p.level..' · POWER '..Kit.short(p.power)..((p.vipLevel or 0)>0 and' · VIP '..p.vipLevel or''))
+ end
+ route(actions.challenge,function(bot)profileInfo(bot)end)
+ if type(roster.Inspect)=='function'then route(roster.Inspect,profileInfo)end
+ local elapsed=0
+ local inputQueued=false
+ table.insert(app.connections,ctx.hud.DescendantAdded:Connect(function(n)
+  if inputQueued or not n:IsA('GuiButton')then return end
+  local drop=ctx.hud:FindFirstChild('PlayersDrop',true)
+  if not drop or not n:IsDescendantOf(drop)then return end
+  inputQueued=true;task.defer(function()inputQueued=false;if not app.dead then bindRosterInputs()end end)
+ end))
+ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+  elapsed+=dt;if elapsed<.5 then return end;elapsed=0;app:refreshPlayersRoster()
+ end))
+ table.insert(app.restoreCallbacks,function()
+  for fn,record in pairs(rosterInputs)do restoreInput(fn,record)end
+  hookfunction(target,previous);callRoster(roster.Refresh)
+ end)
+ app:refreshPlayersRoster()
 end)()
 
 function render()

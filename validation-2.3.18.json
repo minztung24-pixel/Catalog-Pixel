@@ -1,0 +1,73 @@
+{
+  "ok": true,
+  "errors": [],
+  "appliedVersion": "2.3.18",
+  "applied": true,
+  "finished": true,
+  "settingsUnchanged": true,
+  "version": "2.3.18",
+  "gearType": "eq_wb_carapace",
+  "checks": {
+    "Base capacity ignores preview VIP and pass bonuses are independent": {
+      "ok": true
+    },
+    "OFF permits clearing exact type; undo restores lock state consistently": {
+      "ok": true
+    },
+    "Clear type and Clear ALL preserve locked ID and equipped slot": {
+      "ok": true
+    },
+    "Team replacements use the same lock and S policy": {
+      "ok": true
+    },
+    "Lock uses native lk flag and protects only replacement copies": {
+      "ok": true
+    },
+    "Application errors remain empty": {
+      "ok": true
+    },
+    "Every native gear type supports replacement S 97 to 99": {
+      "ok": true
+    },
+    "Manual HUD Power sync updates only own roster and restores on OFF": {
+      "ok": true
+    },
+    "Lock and replacement rolls survive script reload": {
+      "ok": true
+    },
+    "Trade Auto Accept is opt-in and uses three seconds": {
+      "ok": true
+    },
+    "OFF hides rows but preserves cooldown and native rows stay hidden": {
+      "ok": true
+    },
+    "Replacement S is 97 to 99 while ordinary spawn keeps native random range": {
+      "ok": true
+    },
+    "Secret profiles randomize within correlated ranges and manual inputs persist": {
+      "ok": true
+    },
+    "Native In This Server renders VIP ranks 1 to 15 and one Secret bot row": {
+      "ok": true
+    }
+  },
+  "gearTypes": 168,
+  "nativeErrors": [],
+  "clientBytes": 209175,
+  "clientSha256": "5245aab9dff0d9c22c1ee00984294da4b2e6ea81192e86b26798cdc944c16f97",
+  "validatedAt": "2026-12-21T23:05:04.189376+00:00",
+  "delivery": "standalone local script; GitHub loader remains 2.3.16",
+  "randomBotVipRanksChecked": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "randomProfilesChecked": 500,
+  "limitations": [
+    "All bot actions and Power changes are local previews.",
+    "Bot Challenge and Inspect display local profile information. Only bot Trade opens the local trade UI.",
+    "Persistence tested by script reload; real game reconnect not forced."
+  ]
+}
