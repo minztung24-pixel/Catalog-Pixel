@@ -1,6 +1,28 @@
 # Catalog Pixel
 
-Current release: [Catalog Pixel 2.3.16](catalog-pixel-2.3.16.lua). The loader pins the tested client revision and uses a versioned cache.
+Current release: [Catalog Pixel 2.3.20](catalog-pixel-2.3.20.lua). The loader pins the tested client revision and uses a versioned cache.
+
+- Native Players input now runs its callbacks in the game UI identity. A physical click previously caused the reactive VIP row to fail at its lazy `VipBadge` require, leaving the row and dropdown dimensions inconsistent. Expansion, collapse and native actions keep the original game renderer and layout. Callback adapters follow rebuilt rows and are restored on close.
+
+[2.3.20 validation](validation-2.3.20.json) exercises native input callbacks at the executor identity, without the test-only identity override that masked this bug in previous checks. It also checks that the expanded Trade button fits inside the native dropdown. The 15 regression checks passed and the user profile and backup remained unchanged during testing. The user also confirmed that a physical click reveals all three actions and Trade opens correctly; the mouse probe recorded the named request toast with no errors.
+
+- Clicking Trade on the native bot row displays the game's cyan `ASKED <NAME> TO TRADE - WAITING FOR AN ANSWER` notice, then opens the local trade after three seconds. This request delay is separate from Auto Accept readiness. Duplicate requests do not restart the timer; Cancel, bot removal/replacement and opening another trade invalidate the pending request.
+- Native bot rows start collapsed after joining/rejoining. Clicking expands Challenge / Trade / Inspect, and clicking the row again collapses it. The renderer and action layout remain native.
+- Catalog Trade buttons now place Bot join / Bot invites you on the first row, then Open Trade / Remove bot on the second row.
+
+- Trade puts Join, Open Trade, invitation, Auto Accept and manual readiness first. Bot settings collapse into a separate section; inventory shortcuts and Open Players remain accessible. Open Trade / Bot invites you creates the named local bot when needed.
+- Clicking the native bot row expands Challenge / Trade / Inspect. Trade opens the existing local trade with that bot. Bot Challenge and Inspect show local profile information; they do not send a live challenge or inspection request. Genuine player actions retain their native behavior.
+- Random bot profiles also choose no VIP or VIP 1–4. Native roster refreshes preserve the chosen rank; a new randomized profile chooses again.
+- More includes **Sync Players power**. ON uses the saved manual Combat power for your own In This Server row. Apply refreshes it immediately; OFF or Reset HUD restores the native power value. Other players are unchanged.
+
+[2.3.18 validation](validation-2.3.18.json) records 14 checks, including native bot-row expansion and its actual Trade callback, all five random VIP outcomes, compact Trade controls, Power 972.3K / 250.1K rendering, OFF/reset/reload behavior and the prior regression suite. The test profile and backup remained unchanged before applying the corrected client.
+
+- Trade has a saved **Bot Auto Accept** switch. ON readies the local partner after three seconds following invitation acceptance or your Ready action. OFF uses Partner Ready. Turning OFF, cancelling, changing the offer or becoming unready invalidates pending automatic readiness.
+- Join notices start hidden with their template avatar cleared, and display after the entered account's thumbnail has loaded. A removed or replaced bot cannot update a newer notice.
+- **Bot in Players** adds the entered name to the native roster. **Random profile** chooses a Secret fighter portrait, Level 90–170 and a correlated Power between 110.1K and 300.2K per join. OFF uses manual Level/Power; Power accepts values such as `219.7K`. Profile settings persist and Remove bot removes its roster row. The preview row does not invoke live player actions.
+- In This Server uses the selected VIP rank for your own native row, including the native crown, badge and frame for every rank 1–15. Other players retain their genuine data; closing the catalog restores the original roster.
+
+[2.3.17 validation](validation-2.3.17.json) records the Trade timing/cancellation checks, 500 randomized Secret profiles, manual stats and reload, avatar identity after rapid name switches, native bot insertion/removal and native VIP badges for all 15 ranks, plus prior Gear/storage checks. Test settings writes are isolated from the user profile and backup. A real game reconnect was not forced.
 
 - **Hero Gear icons OFF** hides the icon rows only. Replacement gear continues its cooldown, native effect playback and Auto activation. ON reveals the retained rows at their current cooldown; toggling never resets the timer. Closing Catalog Pixel still restores native rows and effects.
 
@@ -15,7 +37,7 @@ Current release: [Catalog Pixel 2.3.16](catalog-pixel-2.3.16.lua). The loader pi
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.16.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.20.lua"))()
 ```
 
 - Gear now opens on Add, with all quantity shortcuts (1, 10, 20, 50, 70, 100), grade, level and Add to Bag visible together. Equip, Storage and Clear are separate tabs. Clear exposes selected-type cleanup, all-Gear cleanup and Undo directly. The Gear catalog is shorter to give these controls enough room in both Mini and Full.
@@ -27,7 +49,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Cata
 - Shop > Bot / Passes / VIP includes individual ON/OFF switches for every current game pass, All passes ON/OFF, and saved VIP rank selection from 1 to 15. OFF restores genuinely owned passes; Reset VIP restores genuine XP/ownership. Open VIP shows the game's current crown track and benefit preview. These are local display settings, not server ownership or paid entitlements.
 - Items separates Pet, Charm, Gear, Item and fighter Skin. All 33 current charms use native charm icons rather than former pet-skin sprites; Dupe has separate Charm cleanup. Existing saved charm stacks and equipped selections migrate without renaming their native storage fields.
 - Cosmetic pet replacement hides the original pet root and its attached charm. Repeated pet/charm switches keep one replacement view. Native pet act events drive the replacement's native ability animation/effects; genuine pet identity and combat statistics stay unchanged.
-- Trade picker selections publish a fresh reactive view, so native Gear/Pet/Item buttons add visible offers. Ready automatically readies the local partner after two seconds; the existing completion countdown deducts outgoing copies exactly once.
+- Trade picker selections publish a fresh reactive view, so native Gear/Pet/Item buttons add visible offers. When Bot Auto Accept is ON, Ready readies the local partner after three seconds; the existing completion countdown deducts outgoing copies exactly once.
 - Shop supports the current asynchronous product-info API and returns the boolean expected by native Gift confirmation. Native prices/VIP XP and Checking/Confirm/Sent states no longer fall through to a false shop-unavailable error.
 - More includes a saved Combat power field with Apply and Reset HUD. It pins the native wave-box number while game power and combat statistics keep their original sources.
 - Updated for the new Client.Screens structure, split Menus modules and reactive screen/data APIs. Bag and Heroes use the current native navigation; Team, Gear, Crests and Awaken destinations initialize before opening. Legacy flat module locations remain supported by the resolver.
@@ -56,7 +78,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Cata
 - Shop and Gift reuse the game's native ShopUI and GiftUI at runtime. Current definitions expose 34 shop products. Buy and Send Gift open a local checkout with the Roblox Plus row and the completion view reused from Catalog Blox Fruits. No real payment or gift is submitted.
 - Open buttons and the original game shortcuts share local inventory data. Add and Spawn do not open windows. Pet skins support Wear, Vanity and Take Off through native UI.
 - Real data updates are coalesced. Hidden native windows are not rebuilt. Batched additions write one settings file, and owned input/menu listeners are disconnected on close. Decompilation and selected-product metadata are cached for the current session. These changes reduce unnecessary work; FPS depends on the game and device.
-- Bot join uses a sanitized archive of Roblox's SocialContextToast. The Friends display adds 5% to the genuine current percentage. Accept makes the bot Ready after two seconds; both Ready completes the native countdown.
+- Bot join uses a sanitized archive of Roblox's SocialContextToast. The Friends display adds 5% to the genuine current percentage. When Bot Auto Accept is ON, Accept makes the bot Ready after three seconds; both Ready completes the native countdown.
 - On the updated UI, bot bonus uses the native Players button and its expanded Friend Boost label. Removing the bot or closing the catalog restores those labels. Paid Gem previews use the current native first-purchase and event bonus calculation.
 
 All inventory, cosmetic, friend-bonus, purchase and trade changes are local previews. They do not grant server ownership, send a real gift/trade, change Robux or alter real combat statistics.
