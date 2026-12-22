@@ -1,0 +1,94 @@
+{
+  "gearType": "eq_wb_carapace",
+  "errors": [],
+  "applied": true,
+  "appliedVersion": "2.3.21",
+  "finished": true,
+  "settingsUnchanged": true,
+  "version": "2.3.21",
+  "ok": true,
+  "checks": {
+    "Manual HUD Power sync updates only own roster and restores on OFF": {
+      "ok": true
+    },
+    "OFF permits clearing exact type; undo restores lock state consistently": {
+      "ok": true
+    },
+    "Clear type and Clear ALL preserve locked ID and equipped slot": {
+      "ok": true
+    },
+    "Team replacements use the same lock and S policy": {
+      "ok": true
+    },
+    "Lock and replacement rolls survive script reload": {
+      "ok": true
+    },
+    "OFF hides rows but preserves cooldown and native rows stay hidden": {
+      "ok": true
+    },
+    "Saved list Join Delete paging and Mini use actual UI callbacks": {
+      "ok": true
+    },
+    "Base capacity ignores preview VIP and pass bonuses are independent": {
+      "ok": true
+    },
+    "Secret profiles randomize within correlated ranges and manual inputs persist": {
+      "ok": true
+    },
+    "Saved bot profiles reuse exact portraits stats and VIP across names and reload": {
+      "ok": true
+    },
+    "No VIP is weighted at thirty percent; other ranks are seventeen point five": {
+      "ok": true
+    },
+    "Application errors remain empty": {
+      "ok": true
+    },
+    "Every native gear type supports replacement S 97 to 99": {
+      "ok": true
+    },
+    "Delete saved profiles persists and never removes the active bot": {
+      "ok": true
+    },
+    "Trade Auto Accept is opt-in and uses three seconds": {
+      "ok": true
+    },
+    "Lock uses native lk flag and protects only replacement copies": {
+      "ok": true
+    },
+    "Replacement S is 97 to 99 while ordinary spawn keeps native random range": {
+      "ok": true
+    },
+    "Pending roster Trade is cancelled by Cancel, bot removal and replacement": {
+      "ok": true
+    },
+    "Native In This Server renders VIP ranks 1 to 15 and one Secret bot row": {
+      "ok": true
+    }
+  },
+  "vipSampleCounts": {
+    "1": 2073,
+    "0": 3551,
+    "3": 2173,
+    "2": 2107,
+    "4": 2096
+  },
+  "gearTypes": 168,
+  "nativeErrors": [],
+  "clientBytes": 216985,
+  "clientSha256": "02274b0edffcef52a5b1413651bcc65f72c4a9f9f5be6f76eb408ef60988bd70",
+  "validatedAt": "2026-12-22T03:47:59.983378+00:00",
+  "delivery": "GitHub release 2.3.21; pinned client and versioned cache",
+  "savedListVisualVerified": true,
+  "vipWeights": {
+    "0": 0.3,
+    "1": 0.175,
+    "2": 0.175,
+    "3": 0.175,
+    "4": 0.175
+  },
+  "limitations": [
+    "Local preview only.",
+    "Script reload verified; a real game reconnect was not forced."
+  ]
+}

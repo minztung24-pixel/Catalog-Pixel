@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.20
+-- Catalog Pixel local catalog. v2.3.21
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -19,6 +19,8 @@ local function clientModule(name)
  assert(node and node:IsA('ModuleScript'),'Native module missing: '..name)
  clientModules[name]=node;return node
 end
+local carriedBot=env.APLPreview and env.APLPreview.bot
+carriedBot=carriedBot and not carriedBot.profileForgotten and {name=carriedBot.name,profile=carriedBot.profile and table.clone(carriedBot.profile)}or nil
 if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
 if env.APLPreview and type(env.APLPreview.abort)=='function'then env.APLPreview:abort()end
 for _,old in ipairs(player.PlayerGui:GetChildren())do
@@ -55,7 +57,7 @@ if not ctx then
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.20',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.21',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -2917,6 +2919,33 @@ local boostClock=0
 table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
  if os.clock()-boostClock>.5 then boostClock=os.clock();app:updateFriendBoost()end
 end))
+function app:drawSavedBots(root,y,width)
+ local entries=self:savedBotProfiles()
+ button(root,(self.tradeSavedOpen and'Hide saved bots'or'Saved bots')..' ('..#entries..')',0,y,width,32,function()self.tradeSavedOpen=not self.tradeSavedOpen;render()end,self.tradeSavedOpen and blue or surface).Name='SavedBotsToggle';y+=40
+ if not self.tradeSavedOpen then return y end
+ if #entries==0 then text(root,'No saved bots. Join a bot to save its profile.',0,y,width,32,11);return y+40 end
+ local pages=math.ceil(#entries/4);local current=math.clamp(self.tradeSavedPage or 1,1,pages);self.tradeSavedPage=current
+ local holder=make('Frame',root,{Name='SavedBotList',Position=UDim2.fromOffset(0,y),Size=UDim2.fromOffset(width,math.min(4,#entries-(current-1)*4)*66),BackgroundTransparency=1})
+ local rowY=0
+ for index=(current-1)*4+1,math.min(current*4,#entries)do
+  local entry=entries[index];local profile=entry.profile
+  local card=make('Frame',holder,{Name='SavedBotRow',Position=UDim2.fromOffset(0,rowY),Size=UDim2.fromOffset(width,60),BackgroundColor3=surface});round(card);card:SetAttribute('BotName',entry.name)
+  local portrait=make('Frame',card,{Name='SavedBotPortrait',BackgroundTransparency=1,Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(36,36)})
+  ctx.sprite(portrait,profile.fav,false,{skin=false,Size=UDim2.fromScale(1,1)})
+  local name=text(card,'@'..entry.name,48,5,width-176,20,12);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
+  text(card,'LV '..profile.level..' · '..Kit.short(profile.power)..(profile.vipLevel>0 and' · VIP '..profile.vipLevel or' · No VIP'),48,26,width-176,30,10)
+  local join=button(card,'Join',width-120,12,54,34,function()self:spawnBot(entry.name);render()end,blue);join.Name='JoinSavedBot';join:SetAttribute('BotName',entry.name)
+  local remove=button(card,'Delete',width-60,12,54,34,function()self:forgetBotProfile(entry.name);render()end);remove.Name='DeleteSavedBot';remove:SetAttribute('BotName',entry.name)
+  rowY+=66
+ end
+ y+=rowY
+ if pages>1 then
+  button(root,'<',0,y,36,28,function()self.tradeSavedPage=math.max(1,current-1);render()end)
+  text(root,current..' / '..pages,44,y,width-88,28,11)
+  button(root,'>',width-36,y,36,28,function()self.tradeSavedPage=math.min(pages,current+1);render()end);y+=36
+ end
+ return y+4
+end
 local function tradePage()
  local root=make('ScrollingFrame',page,{Name='TradeTools',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.fromOffset(0,434),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y})
  local width=W-8;local half=(width-8)/2
@@ -2928,7 +2957,7 @@ local function tradePage()
   if not app.bot or app.bot.name~=name then app:spawnBot(name)end
   return app.bot
  end
- button(root,'Bot join',0,76,half,36,function()app:spawnBot(target.Text)end,blue).Name='TradeBotJoin'
+ button(root,'Bot join',0,76,half,36,function()app:spawnBot(target.Text);render()end,blue).Name='TradeBotJoin'
  button(root,'Bot invites you',half+8,76,half,36,function()ensureBot();app:inviteBot()end).Name='TradeInvite'
  button(root,'Open Trade',0,120,half,36,function()local bot=ensureBot();app:openTrade(bot.name)end,blue).Name='TradeOpen'
  button(root,'Remove bot',half+8,120,half,36,function()app:removeBot()end).Name='TradeBotRemove'
@@ -2944,13 +2973,14 @@ local function tradePage()
   button(root,settings.botRosterEnabled and'Bot in Players: ON'or'Bot in Players: OFF',0,y,width,32,function()app:setBotRoster(not settings.botRosterEnabled);render()end,settings.botRosterEnabled and blue or surface).Name='BotRosterToggle';y+=40
   button(root,settings.botRandomProfile and'Random profile: ON'or'Random profile: OFF',0,y,width,32,function()app:setBotRandom(not settings.botRandomProfile);render()end,settings.botRandomProfile and blue or surface).Name='BotRandomToggle';y+=40
   text(root,'Level',0,y,half,18,11);text(root,'Power (e.g. 200.5K)',half+8,y,half,18,11);y+=22
-  local level=box(root,settings.botManualLevel or 120,0,y,half,32);level.Name='BotLevelInput'
-  local power=box(root,settings.botManualPower or 180000,half+8,y,half,32);power.Name='BotPowerInput';y+=40
+  local profile=app.bot and app.bot.profile
+  local level=box(root,profile and profile.level or settings.botManualLevel or 120,0,y,half,32);level.Name='BotLevelInput'
+  local power=box(root,profile and profile.power or settings.botManualPower or 180000,half+8,y,half,32);power.Name='BotPowerInput';y+=40
   level.TextEditable=not settings.botRandomProfile;power.TextEditable=not settings.botRandomProfile
   local apply=button(root,'Apply manual stats',0,y,width,32,function()app:setBotManual(level.Text,power.Text);render()end);apply.Name='ApplyBotStats';apply.Interactable=not settings.botRandomProfile;y+=40
-  local profile=app.bot and app.bot.profile
-  text(root,profile and(Defs.Chars[profile.fav].name..' - LV '..profile.level..' - '..Kit.short(profile.power)..((profile.vipLevel or 0)>0 and' - VIP '..profile.vipLevel or' - No VIP'))or'Random: Secret portrait, Lv 90-170, Power 110.1K-300.2K, VIP 0-4',0,y,width,36,10).Name='BotProfileSummary';y+=44
+  text(root,profile and(Defs.Chars[profile.fav].name..' - LV '..profile.level..' - '..Kit.short(profile.power)..((profile.vipLevel or 0)>0 and' - VIP '..profile.vipLevel or' - No VIP'))or'New names: Secret, Lv 90-170, Power 110.1K-300.2K. No VIP 30%; VIP 1-4 each 17.5%.',0,y,width,36,10).Name='BotProfileSummary';y+=44
  end
+ y=app:drawSavedBots(root,y,width)
  button(root,'Open Bag',0,y,half,34,function()openNative('Item')end)
  button(root,'Open Pets',half+8,y,half,34,function()openNative('Pet')end);y+=42
  button(root,'Open Gear',0,y,half,34,function()openNative('Gear')end)
@@ -3294,14 +3324,60 @@ end)()
  local secrets={}
  for key,def in pairs(Defs.Chars)do if(def.born and not def.divine)or def.rarity==5 then table.insert(secrets,key)end end
  table.sort(secrets);assert(#secrets>0,'Secret roster portraits unavailable')
+ local function profileKey(name)
+  return tostring(name or''):match('^%s*(.-)%s*$'):gsub('^@+',''):lower()
+ end
+ local function cleanProfile(profile)
+  if type(profile)~='table'or not table.find(secrets,profile.fav)then return end
+  local result={fav=profile.fav}
+  for _,field in ipairs({'level','power','vipLevel'})do
+   local value=profile[field]
+   if type(value)~='number'or value~=value or math.abs(value)==math.huge then return end
+   result[field]=math.floor(value)
+  end
+  if result.level<1 or result.level>9999 or result.power<0 or result.power>1e12 or result.vipLevel<0 or result.vipLevel>4 then return end
+  return result
+ end
+ -- Save only validated profile fields, never player objects or runtime UI state.
+ local savedProfiles={}
+ for name,entry in pairs(type(settings.botProfiles)=='table'and settings.botProfiles or{})do
+  local key=profileKey(name)
+  local profile=type(entry)=='table'and cleanProfile(entry.profile)
+  if key~=''and profile then savedProfiles[key]={name=key,profile=profile}end
+ end
+ settings.botProfiles=savedProfiles
+ function app:rememberBotProfile(bot)
+  local key=profileKey(bot.name);local profile=cleanProfile(bot.profile)
+  assert(key~=''and profile,'Invalid bot profile')
+  bot.profileForgotten=nil;settings.botProfiles[key]={name=key,profile=profile};save(true)
+ end
+ function app:savedBotProfiles()
+  local list={}
+  for _,entry in pairs(settings.botProfiles)do table.insert(list,copied(entry))end
+  table.sort(list,function(a,b)return a.name<b.name end)
+  return list
+ end
+ function app:forgetBotProfile(name)
+  local key=profileKey(name)
+  if not settings.botProfiles[key]then return false end
+  settings.botProfiles[key]=nil
+  if self.bot and profileKey(self.bot.name)==key then self.bot.profileForgotten=true end
+  save(true);return true
+ end
+ if carriedBot and not settings.botProfiles[profileKey(carriedBot.name)]and cleanProfile(carriedBot.profile)then app:rememberBotProfile(carriedBot)end
+ carriedBot=nil
  function app:randomBotProfile()
   local level=math.random(90,170)
   local t=math.clamp((level-90)/80+(math.random()-.5)*.16,0,1)
-  return {fav=secrets[math.random(1,#secrets)],level=level,power=math.floor((110100+190100*t)/100+.5)*100,vipLevel=math.random(0,4)}
+  local vipRoll=math.random(1,40)
+  return {fav=secrets[math.random(1,#secrets)],level=level,power=math.floor((110100+190100*t)/100+.5)*100,vipLevel=vipRoll<=12 and 0 or math.ceil((vipRoll-12)/7)}
  end
- function app:buildBotProfile(bot)
+ function app:buildBotProfile(bot,edit)
+  local saved=settings.botProfiles[profileKey(bot.name)]
+  if saved and not edit then bot.profile=copied(saved.profile);return bot.profile end
   if settings.botRandomProfile then bot.profile=self:randomBotProfile()
   else bot.profile={fav=bot.profile and bot.profile.fav or secrets[math.random(1,#secrets)],level=settings.botManualLevel or 120,power=settings.botManualPower or 180000,vipLevel=bot.profile and bot.profile.vipLevel or 0}end
+  self:rememberBotProfile(bot)
   return bot.profile
  end
  function app:setBotRoster(on)
@@ -3310,7 +3386,6 @@ end)()
  end
  function app:setBotRandom(on)
   settings.botRandomProfile=on==true
-  if self.bot then self:buildBotProfile(self.bot)end
   save(true);self:refreshPlayersRoster();return settings.botRandomProfile
  end
  function app:setBotManual(level,power)
@@ -3318,7 +3393,7 @@ end)()
   local value=tonumber((raw:gsub('[km]$','')))
   level=tonumber(level);assert(level and value and level==level and value==value,'Enter a valid Level and Power')
   settings.botManualLevel=math.clamp(math.floor(level),1,9999);settings.botManualPower=math.clamp(math.floor(value*scale+.5),0,1e12)
-  if self.bot and not settings.botRandomProfile then self:buildBotProfile(self.bot)end
+  if self.bot and not settings.botRandomProfile then self:buildBotProfile(self.bot,true)end
   save(true);self:refreshPlayersRoster()
  end
  function app:rosterEntries(entries)
