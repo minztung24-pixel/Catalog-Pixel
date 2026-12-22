@@ -1,6 +1,12 @@
 # Catalog Pixel
 
-Current release: [Catalog Pixel 2.3.20](catalog-pixel-2.3.20.lua). The loader pins the tested client revision and uses a versioned cache.
+Current release: [Catalog Pixel 2.3.21](catalog-pixel-2.3.21.lua). The loader pins the tested client revision and uses a versioned cache.
+
+- Trade > **Saved bots** lists stored usernames with the same Secret portrait, Level, Power and VIP used in Players. **Join** reuses that exact profile; names match regardless of case or a leading `@`. Profiles persist with the existing main/backup settings after closing or running the script again.
+- **Delete** forgets only that saved profile. An active bot stays joined, and refreshing or reloading cannot restore its deleted entry. Joining that name again creates and saves a fresh profile. Remove bot keeps the saved profile. Manual Apply updates only the active name; switching Random profile does not reroll saved names.
+- New random profiles use no VIP with probability **30%**; VIP 1–4 each use **17.5%**. VIP 0 has no badge or VIP entitlement in the local roster. Saved profiles keep their previous ranks. The Saved bots list pages four entries at a time in Mini and Full.
+
+[2.3.21 validation](validation-2.3.21.json) covers per-name reuse, reload, manual edits, deletion, case matching, list Join/Delete, both layouts and 12,000 VIP samples, alongside the existing regression suite. Native game reconnect was not forced.
 
 - Native Players input now runs its callbacks in the game UI identity. A physical click previously caused the reactive VIP row to fail at its lazy `VipBadge` require, leaving the row and dropdown dimensions inconsistent. Expansion, collapse and native actions keep the original game renderer and layout. Callback adapters follow rebuilt rows and are restored on close.
 
@@ -37,7 +43,7 @@ Current release: [Catalog Pixel 2.3.20](catalog-pixel-2.3.20.lua). The loader pi
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.20.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.21.lua"))()
 ```
 
 - Gear now opens on Add, with all quantity shortcuts (1, 10, 20, 50, 70, 100), grade, level and Add to Bag visible together. Equip, Storage and Clear are separate tabs. Clear exposes selected-type cleanup, all-Gear cleanup and Undo directly. The Gear catalog is shorter to give these controls enough room in both Mini and Full.

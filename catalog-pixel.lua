@@ -1,5 +1,5 @@
-local version='2.3.20'
-local revision='e4fbdaa2dc8c14ffb06c347ec3870bdfd4731094'
+local version='2.3.21'
+local revision='5c3c664fa0aa1850504eb18b5a463addccf49d2e'
 local path='catalog-pixel-client-'..version..'-'..revision:sub(1,12)..'.lua'
 local source,chunk
 local function valid(value)return type(value)=='string'and value:match('^%-%- Catalog Pixel local catalog%. v([%d%.]+)')==version end
