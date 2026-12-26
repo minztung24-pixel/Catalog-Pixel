@@ -1,0 +1,58 @@
+{
+  "version": "2.3.25",
+  "ok": true,
+  "tradeUI": "native game interface only",
+  "runtimeChecks": {
+    "nativeTrade": {
+      "Three second Auto Accept uses the original completion UI including YOU GOT and NICE": {
+        "ok": true
+      },
+      "Native Gear picker adds an exact bag copy and removal preserves inventory": {
+        "ok": true
+      },
+      "Native invitations retain the matching bot after changing selection": {
+        "ok": true
+      },
+      "Cancel prevents automatic completion and leaves the offer in the local bag": {
+        "ok": true
+      },
+      "Native Trade opens repeatedly and preserves the game UI input identity": {
+        "ok": true
+      },
+      "Only native Trade is installed; stale Saved preference and toggle are removed": {
+        "ok": true
+      }
+    },
+    "multipleBots": {
+      "Trade identity fix and Auto Accept continue to work": {
+        "ok": true
+      },
+      "Native row actions select the matching negative bot ID and open its Trade after three seconds": {
+        "ok": true
+      },
+      "Individual Remove and Remove ALL UI affect joined bots only and persist after reload": {
+        "ok": true
+      },
+      "Reload restores every joined name, selected bot and exact profile; forgetting history stays separate": {
+        "ok": true
+      },
+      "Removing another bot preserves pending request, active Trade and offer": {
+        "ok": true
+      },
+      "Three joined bots have distinct IDs and joining an existing case-folded name is idempotent": {
+        "ok": true
+      },
+      "Every active bot appears in Gift and roster; avatars finish after selection changes": {
+        "ok": true
+      }
+    }
+  },
+  "passedChecks": 13,
+  "testSettingsAndBackupUnchanged": true,
+  "applied": true,
+  "clientSha256": "12335ae536e2ebcd60a355043781737e2840c88c8ab3119d7232f9ecdf649a88",
+  "limitations": [
+    "GUI handlers were exercised programmatically in the current game. Physical clicks were not individually verified in this release.",
+    "Trade UI now follows the current game; no saved renderer or automatic UI fallback is included."
+  ]
+}

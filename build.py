@@ -1,13 +1,10 @@
 from pathlib import Path
 root=Path(__file__).resolve().parent
-parts=['Core','Toast','TradeBackup','Native','Integration','Prompt','Shop','Catalog','GearCards','GearStats','Dupe','Menu','Hud','PassViews','PlayersRoster','Finish']
+parts=['Core','Toast','Native','Integration','Prompt','Shop','Catalog','GearCards','GearStats','Dupe','Menu','Hud','PassViews','PlayersRoster','Finish']
 source='\n'.join((root/'src'/f'{part}.luau').read_text(encoding='utf-8') for part in parts)
 archive=root/'src/ToastTemplate.json'
 value='[==['+archive.read_text(encoding='utf-8')+']==]' if archive.exists() else 'nil'
 source=source.replace('-- NATIVE_TOAST_ARCHIVE','local archivedToast='+value)
-trade=(root/'src/TradeLayout.json').read_text(encoding='utf-8')
-source=source.replace('-- TRADE_LAYOUT_ARCHIVE','local archivedTradeLayout=[==['+trade+']==]')
-source=source.replace('-- TRADE_RENDERER_BRIDGE',(root/'src/TradeBridge.luau').read_text(encoding='utf-8'))
 header,body=source.split('\n',1)
 source=header+'\nlocal function startCatalog()\n'+body+'''\nend
 local ok,result=xpcall(startCatalog,debug.traceback)

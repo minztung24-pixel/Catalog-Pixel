@@ -1,19 +1,17 @@
 # Catalog Pixel
 
-Current release: [Catalog Pixel 2.3.24](catalog-pixel-2.3.24.lua), with an embedded saved Trade interface. A [standalone script](catalog-pixel-2.3.24-standalone.lua) is also included.
+Current release: [Catalog Pixel 2.3.25](catalog-pixel-2.3.25.lua). A [standalone script](catalog-pixel-2.3.25-standalone.lua) is also included.
 
-- Native Trade stays preferred when it works. Missing or incompatible TradeUI, failed Show/Pick, missing required controls, a broken invitation, or an open window disappearing automatically switches this session to the embedded saved Trade layout. No ZIP extraction, external fallback download or manual switch is required. Reloading Catalog tries the current native Trade again.
-- The saved Trade screen has working Gear/Pet/Item selectors, exact offer copies and item quantities, remove-from-offer, Ready/Unready, Cancel, invitations, the 3-second Bot Auto Accept and completion view. The existing local transaction controller handles both renderers, so switching preserves the offer, readiness and pending Auto Accept instead of restarting the transaction.
-- The embedded layout preserves the captured game panel, ribbon, colors, fonts and sliced images. Its controller does not load TradeUI. Non-Trade game modules, current item data and Roblox-hosted artwork remain dependencies; this does not cover arbitrary changes to every game API.
+- Trade uses the current game's native interface for the offer window, item pickers, invitations and completion screen. The embedded saved Trade renderer, its automatic fallback and the AUTO/SAVED switch have been removed. Any former Saved preference is cleared when the client starts.
+- Multiple local bots, saved profiles, per-bot removal / Remove ALL and the 3-second Bot Auto Accept remain available. Completion uses the native TRADE COMPLETE! / YOU GOT: / NICE! view, including the native empty-receipt gift message.
 
-[2.3.24 validation](validation-2.3.24.json): 11 live Trade/failure-injection checks and 7 multiple-bot checks passed. Test settings and backup writes were isolated in memory. The saved layout was inspected in game, and a physical Cancel click closed it. Other controls were exercised through their actual GUI Activated handlers.
+[2.3.25 validation](validation-2.3.25.json) covers native UI startup, removal of the Saved preference and switch, native Gear selection, three-second Auto Accept / completion, cancellation, invitations and multiple-bot regression. Test settings writes are isolated from the user profile and backup.
 
 - Bot join adds another local bot without replacing existing joined names. Joining the same name selects that bot without duplicating it. Trade > **Remove bots (N)** opens the joined list: click a name to select its trade partner, **Remove** to remove that name, or **Remove ALL** to remove every joined bot. Removing an unrelated bot preserves the active trade and offer; removing its partner cancels that trade.
 - Joined bots persist separately from Saved bots, including each portrait, Level, Power, VIP, manual edits, and the selected partner. Removing joined bots preserves their saved profiles. Deleting a saved profile does not remove a joined bot or resurrect its history on reload. All joined bots appear independently in native Players and Gift, and local friend boost is capped at 20%.
 
 [2.3.23 validation](validation-2.3.23.json) covers three simultaneous bots, per-row native Trade routing, avatar resolution after selection changes, isolated removal, GUI list callbacks, manual edits/reload, profile deletion, Remove ALL persistence and the native Trade identity/Auto Accept checks. Seven runtime checks passed with no errors and the user settings and backup unchanged during testing. The tested version was then applied to the saved inventory and saved profiles.
 
-A separate local Trade UI recovery ZIP (kept outside the public release) preserves the native window layout, 303 module snapshots and the compatible Catalog source. The archive is a recovery reference; arbitrary future game API changes may still require adapter updates. The decompiled module snapshots remain local; the release embeds only the saved layout and its own controller.
 
 - Open Trade now calls the game's native CloseAll in its UI identity. The updated game loads navigation modules during CloseAll, which failed when invoked by executor input callbacks. The identity is restored on success and failure. The same boundary is shared by direct Open Trade, invitations and delayed bot-row Trade.
 
@@ -60,7 +58,7 @@ A separate local Trade UI recovery ZIP (kept outside the public release) preserv
 
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.24.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/minztung24-pixel/Catalog-Pixel/refs/heads/main/catalog-pixel-2.3.25.lua"))()
 ```
 
 - Gear now opens on Add, with all quantity shortcuts (1, 10, 20, 50, 70, 100), grade, level and Add to Bag visible together. Equip, Storage and Clear are separate tabs. Clear exposes selected-type cleanup, all-Gear cleanup and Undo directly. The Gear catalog is shorter to give these controls enough room in both Mini and Full.

@@ -204,7 +204,7 @@ loadNative=function(name)
  assert(job.ok,job.error);return job.result
 end
 Kit=loadNative('UIKit')
-native={};app.native=native
+native=loadNative('TradeUI');app.native=native;app.tradeRenderer='native';settings.tradeUIMode=nil
 local function empty()return {gear={},pets={},chars={},eggs={}}end
 function app:callGameUI(fn,...)
  local identity=type(getthreadidentity)=='function'and getthreadidentity()
@@ -294,7 +294,7 @@ initNative=function(name)
  assert(job.ok,name..': '..tostring(job.error))
  return m
 end
--- TRADE_RENDERER_BRIDGE
+native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModules.TradeUI=native
 openNative=function(kind,key)
  app.navigationCount=(app.navigationCount or 0)+1
  syncData()
