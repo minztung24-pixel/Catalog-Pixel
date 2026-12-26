@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.21
+-- Catalog Pixel local catalog. v2.3.24
 local function startCatalog()
 local P=game:GetService('Players')
 local player=P.LocalPlayer
@@ -50,14 +50,18 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local liveRoot=require(clientModule('UI'))
-local ctx=findContext(clientModule('TradeUI'))or findContext(clientModule('TeamUI'))
+local function optionalContext(name)
+ local ok,result=pcall(function()return findContext(clientModule(name))end)
+ return ok and result or nil
+end
+local ctx=optionalContext('TradeUI')or optionalContext('TeamUI')
 if not ctx then
  local liveHud=require(clientModule('Hud'))
  ctx={hud=liveHud.Frame(),data=liveRoot.Data,sprite=liveRoot.Sprite,gradeBadge=liveRoot.GradeBadge,
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.21',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.24',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -309,6 +313,213 @@ if not app.nativeJoinSource and archivedToast then
  if ok then app.nativeJoinSource=source;app.archivedJoinTemplate=true else table.insert(app.errors,'Toast template: '..tostring(source))end
 end
 
+-- Own controller over a saved native layout; no TradeUI module is required.
+local function createTradeBackup(w)
+ local archivedTradeLayout=[==[{"children":[{"children":[],"class":"Frame","name":"Frame","properties":{"Visible":true,"Active":false,"ClipsDescendants":false,"Selectable":false,"Rotation":0,"LayoutOrder":0,"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"AnchorPoint":{"y":0.5,"type":"Vector2","x":0.5},"Transparency":0.44999998807907104,"BackgroundTransparency":0.44999998807907104,"Position":{"y":[0.5,14],"type":"UDim2","x":[0.5,10]},"BackgroundColor3":{"b":0,"type":"Color3","g":0,"r":0},"ZIndex":60,"BorderSizePixel":0,"Size":{"y":[0,658],"type":"UDim2","x":[0,1114]}}},{"children":[{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":3,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":34,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":65,"BorderSizePixel":1,"Size":{"y":[1,-26],"type":"UDim2","x":[1,-110]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"TRADE","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,6],"type":"UDim2","x":[0,55]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageLabel","name":"ribbon","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0,"type":"Vector2","x":0.5},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":16,"type":"Vector2","x":40},"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,66],"type":"UDim2","x":[0,520]},"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[12,4],"type":"Rect","max":[28,10]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":true,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":118},"BackgroundTransparency":1,"Position":{"y":[0,-30],"type":"UDim2","x":[0.5,0]},"SliceScale":4,"ImageColor3":{"b":0.27450981736183167,"type":"Color3","g":0.8235294222831726,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":28,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":66,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-52]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,44]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[],"class":"ImageLabel","name":"i_close","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":16,"type":"Vector2","x":16},"ZIndex":66,"BorderSizePixel":1,"Size":{"y":[0,30],"type":"UDim2","x":[0,30]},"ScaleType":{"value":"Enum.ScaleType.Stretch","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[0,0],"type":"Rect","max":[0,0]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":true,"Rotation":0,"ImageRectOffset":{"y":34,"type":"Vector2","x":119},"BackgroundTransparency":1,"Position":{"y":[0.5,-19],"type":"UDim2","x":[0.5,-15]},"SliceScale":1,"ImageColor3":{"b":1,"type":"Color3","g":1,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"Close","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":1},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":65,"BorderSizePixel":1,"Size":{"y":[0,60],"type":"UDim2","x":[0,60]},"Visible":true,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0,-16],"type":"UDim2","x":[1,10]},"SliceScale":3,"ImageColor3":{"b":0.3137255012989044,"type":"Color3","g":0.27450981736183167,"r":0.9411764740943909},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":34,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":66,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-16]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"<","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,8]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"NavBack","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":65,"BorderSizePixel":1,"Size":{"y":[0,60],"type":"UDim2","x":[0,60]},"Visible":false,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0.5,-30],"type":"UDim2","x":[0,-66]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":0.6666666865348816,"r":0.3137255012989044},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":22,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,26],"type":"UDim2","x":[1,-90]},"TextXAlignment":{"value":"Enum.TextXAlignment.Left","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"YOUR OFFER","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,12],"type":"UDim2","x":[0,18]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[],"class":"ImageLabel","name":"i_check","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":16,"type":"Vector2","x":16},"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,40],"type":"UDim2","x":[0,40]},"ScaleType":{"value":"Enum.ScaleType.Stretch","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[0,0],"type":"Rect","max":[0,0]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":false,"Rotation":0,"ImageRectOffset":{"y":34,"type":"Vector2","x":136},"BackgroundTransparency":1,"Position":{"y":[0,6],"type":"UDim2","x":[1,-56]},"SliceScale":1,"ImageColor3":{"b":1,"type":"Color3","g":1,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[],"class":"UIGridLayout","name":"UIGridLayout","properties":{"VerticalAlignment":{"value":"Enum.VerticalAlignment.Top","type":"EnumItem"},"FillDirectionMaxCells":0,"HorizontalAlignment":{"value":"Enum.HorizontalAlignment.Left","type":"EnumItem"},"CellPadding":{"y":[0,10],"type":"UDim2","x":[0,12]},"CellSize":{"y":[0,110],"type":"UDim2","x":[0,110]},"SortOrder":{"value":"Enum.SortOrder.LayoutOrder","type":"EnumItem"},"FillDirection":{"value":"Enum.FillDirection.Horizontal","type":"EnumItem"}}},{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":14,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":1,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,110],"type":"UDim2","x":[0,110]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"NOTHING YET","TextWrapped":true,"TextColor3":{"b":0.8039215803146362,"type":"Color3","g":0.6274510025978088,"r":0.6666666865348816},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,0],"type":"UDim2","x":[0,0]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"Frame","name":"Offer","properties":{"Visible":true,"Active":false,"ClipsDescendants":false,"Selectable":false,"Rotation":0,"LayoutOrder":0,"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,50],"type":"UDim2","x":[0,12]},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307},"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,230],"type":"UDim2","x":[1,-24]}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":17,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":65,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-16]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"+ GEAR","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,8]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"Add_gear","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,58],"type":"UDim2","x":[0,160]},"Visible":true,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0,300],"type":"UDim2","x":[0,12]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":0.6666666865348816,"r":0.3137255012989044},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":17,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":65,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-16]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"+ PET","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,8]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"Add_pet","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,58],"type":"UDim2","x":[0,160]},"Visible":true,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0,300],"type":"UDim2","x":[0,179]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":0.6666666865348816,"r":0.3137255012989044},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":17,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":65,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-16]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"+ ITEM","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,8]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"Add_egg","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,58],"type":"UDim2","x":[0,160]},"Visible":true,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0,300],"type":"UDim2","x":[0,346]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":0.6666666865348816,"r":0.3137255012989044},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":1,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":14,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,34],"type":"UDim2","x":[1,-24]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"TAP ONE OF YOURS TO TAKE IT BACK OUT.  A PET GOES WITH ITS ROLL AND STARS; EGGS GO UNHATCHED, ITEMS UNUSED. FIGHTERS CAN'T BE TRADED.","TextWrapped":true,"TextColor3":{"b":0.8039215803146362,"type":"Color3","g":0.6274510025978088,"r":0.6666666865348816},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,372],"type":"UDim2","x":[0,12]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageLabel","name":"YourSide","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":16,"type":"Vector2","x":16},"ZIndex":62,"BorderSizePixel":1,"Size":{"y":[0,430],"type":"UDim2","x":[0,520]},"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[3,3],"type":"Rect","max":[13,12]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":true,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":50},"BackgroundTransparency":1,"Position":{"y":[0,50],"type":"UDim2","x":[0,24]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":1,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":22,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,26],"type":"UDim2","x":[1,-90]},"TextXAlignment":{"value":"Enum.TextXAlignment.Left","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"PARTNER'S OFFER","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,12],"type":"UDim2","x":[0,18]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[],"class":"ImageLabel","name":"i_check","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":16,"type":"Vector2","x":16},"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,40],"type":"UDim2","x":[0,40]},"ScaleType":{"value":"Enum.ScaleType.Stretch","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[0,0],"type":"Rect","max":[0,0]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":false,"Rotation":0,"ImageRectOffset":{"y":34,"type":"Vector2","x":136},"BackgroundTransparency":1,"Position":{"y":[0,6],"type":"UDim2","x":[1,-56]},"SliceScale":1,"ImageColor3":{"b":1,"type":"Color3","g":1,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[],"class":"UIGridLayout","name":"UIGridLayout","properties":{"VerticalAlignment":{"value":"Enum.VerticalAlignment.Top","type":"EnumItem"},"FillDirectionMaxCells":0,"HorizontalAlignment":{"value":"Enum.HorizontalAlignment.Left","type":"EnumItem"},"CellPadding":{"y":[0,10],"type":"UDim2","x":[0,12]},"CellSize":{"y":[0,110],"type":"UDim2","x":[0,110]},"SortOrder":{"value":"Enum.SortOrder.LayoutOrder","type":"EnumItem"},"FillDirection":{"value":"Enum.FillDirection.Horizontal","type":"EnumItem"}}},{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":14,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":1,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[0,110],"type":"UDim2","x":[0,110]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"NOTHING YET","TextWrapped":true,"TextColor3":{"b":0.8039215803146362,"type":"Color3","g":0.6274510025978088,"r":0.6666666865348816},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,0],"type":"UDim2","x":[0,0]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"Frame","name":"Offer","properties":{"Visible":true,"Active":false,"ClipsDescendants":false,"Selectable":false,"Rotation":0,"LayoutOrder":0,"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,50],"type":"UDim2","x":[0,12]},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307},"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,230],"type":"UDim2","x":[1,-24]}}},{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":1,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":14,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,34],"type":"UDim2","x":[1,-24]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"TAP A PIECE OR A PET TO SEE ITS STATS. CHECK EVERYTHING BEFORE YOU PRESS READY!","TextWrapped":true,"TextColor3":{"b":0.1568627506494522,"type":"Color3","g":0.5882353186607361,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,300],"type":"UDim2","x":[0,12]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageLabel","name":"TheirSide","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":16,"type":"Vector2","x":16},"ZIndex":62,"BorderSizePixel":1,"Size":{"y":[0,430],"type":"UDim2","x":[0,520]},"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[3,3],"type":"Rect","max":[13,12]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":true,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":50},"BackgroundTransparency":1,"Position":{"y":[0,50],"type":"UDim2","x":[0,576]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":1,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":24,"MinTextSize":1}}],"class":"TextLabel","name":"TradeStatus","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":62,"BorderSizePixel":1,"Size":{"y":[0,30],"type":"UDim2","x":[0,600]},"TextXAlignment":{"value":"Enum.TextXAlignment.Left","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"PUT IN WHAT YOU WANT TO GIVE, THEN PRESS READY","TextWrapped":true,"TextColor3":{"b":0.8039215803146362,"type":"Color3","g":0.6274510025978088,"r":0.6666666865348816},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,500],"type":"UDim2","x":[0,30]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":28,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-16]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"READY","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,8]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"Ready","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,76],"type":"UDim2","x":[0,250]},"Visible":true,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0,548],"type":"UDim2","x":[1,-540]},"SliceScale":3,"ImageColor3":{"b":0.4313725531101227,"type":"Color3","g":0.8627451062202454,"r":0.3529411852359772},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}},{"children":[{"children":[{"children":[],"class":"UIStroke","name":"UIStroke","properties":{"Thickness":2,"Transparency":0,"Color":{"b":0.11764705926179886,"type":"Color3","g":0.03921568766236305,"r":0.07058823853731155},"ZIndex":1,"ApplyStrokeMode":{"value":"Enum.ApplyStrokeMode.Contextual","type":"EnumItem"}}},{"children":[],"class":"UITextSizeConstraint","name":"UITextSizeConstraint","properties":{"MaxTextSize":28,"MinTextSize":1}}],"class":"TextLabel","name":"Label","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/PressStart2P.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":false,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Selectable":false,"ZIndex":64,"BorderSizePixel":1,"Size":{"y":[1,-23],"type":"UDim2","x":[1,-16]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"CANCEL","TextWrapped":true,"TextColor3":{"b":1,"type":"Color3","g":1,"r":1},"Rotation":0,"Transparency":1,"BackgroundTransparency":1,"Position":{"y":[0,7],"type":"UDim2","x":[0,8]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":true,"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageButton","name":"CancelTrade","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":true,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":20,"type":"Vector2","x":16},"ZIndex":63,"BorderSizePixel":1,"Size":{"y":[0,76],"type":"UDim2","x":[0,250]},"Visible":true,"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":true,"ClipsDescendants":false,"SliceCenter":{"min":[4,4],"type":"Rect","max":[12,14]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"AutoButtonColor":false,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":67},"BackgroundTransparency":1,"Position":{"y":[0,548],"type":"UDim2","x":[1,-276]},"SliceScale":3,"ImageColor3":{"b":0.3137255012989044,"type":"Color3","g":0.27450981736183167,"r":0.9411764740943909},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"ImageLabel","name":"panel","properties":{"LayoutOrder":0,"ImageTransparency":0,"Selectable":false,"AnchorPoint":{"y":0.5,"type":"Vector2","x":0.5},"Image":"rbxassetid://124610969362884","ImageRectSize":{"y":32,"type":"Vector2","x":32},"ZIndex":61,"BorderSizePixel":1,"Size":{"y":[0,664],"type":"UDim2","x":[0,1120]},"ScaleType":{"value":"Enum.ScaleType.Slice","type":"EnumItem"},"Active":false,"ClipsDescendants":false,"SliceCenter":{"min":[9,9],"type":"Rect","max":[23,23]},"Transparency":1,"ResampleMode":{"value":"Enum.ResamplerMode.Pixelated","type":"EnumItem"},"Visible":true,"Rotation":0,"ImageRectOffset":{"y":0,"type":"Vector2","x":0},"BackgroundTransparency":1,"Position":{"y":[0.5,8],"type":"UDim2","x":[0.5,0]},"SliceScale":3,"ImageColor3":{"b":1,"type":"Color3","g":1,"r":1},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"BackgroundColor3":{"b":0.6470588445663452,"type":"Color3","g":0.6352941393852234,"r":0.6392157077789307}}}],"class":"TextButton","name":"Trade","properties":{"LayoutOrder":0,"FontFace":{"family":"rbxasset://fonts/families/LegacyArial.json","type":"Font","style":"Enum.FontStyle.Normal","weight":"Enum.FontWeight.Regular"},"Active":true,"TextStrokeColor3":{"b":0,"type":"Color3","g":0,"r":0},"TextStrokeTransparency":1,"AnchorPoint":{"y":0,"type":"Vector2","x":0},"TextColor3":{"b":0.20784315466880798,"type":"Color3","g":0.16470588743686676,"r":0.10588236153125763},"Selectable":true,"ZIndex":60,"BorderSizePixel":1,"Size":{"y":[1,0],"type":"UDim2","x":[1,0]},"TextXAlignment":{"value":"Enum.TextXAlignment.Center","type":"EnumItem"},"RichText":false,"Visible":true,"ClipsDescendants":false,"TextSize":8,"Text":"","TextWrapped":false,"AutoButtonColor":false,"Rotation":0,"Transparency":0.30000001192092896,"BackgroundTransparency":0.30000001192092896,"Position":{"y":[0,0],"type":"UDim2","x":[0,0]},"AutomaticSize":{"value":"Enum.AutomaticSize.None","type":"EnumItem"},"TextYAlignment":{"value":"Enum.TextYAlignment.Center","type":"EnumItem"},"TextScaled":false,"BackgroundColor3":{"b":0.054901961237192154,"type":"Color3","g":0.007843137718737125,"r":0.0235294122248888}}}]==]
+ local template=H:JSONDecode(archivedTradeLayout)
+ local view,root,picker,requestBox,doneBox
+ local requestData,countdownAt
+ local windows=setmetatable({},{__mode='k'})
+ local function enum(value)
+  local group,key=value:match('^Enum%.([%w_]+)%.([%w_]+)$')
+  return group and Enum[group][key]
+ end
+ local function decode(value)
+  if type(value)~='table'then return value end
+  local k=value.type
+  if k=='UDim2'then return UDim2.new(value.x[1],value.x[2],value.y[1],value.y[2])end
+  if k=='UDim'then return UDim.new(value.scale,value.offset)end
+  if k=='Vector2'then return Vector2.new(value.x,value.y)end
+  if k=='Rect'then return Rect.new(value.min[1],value.min[2],value.max[1],value.max[2])end
+  if k=='Color3'then return Color3.new(value.r,value.g,value.b)end
+  if k=='EnumItem'then return enum(value.value)end
+  if k=='Font'then return Font.new(value.family,enum(value.weight),enum(value.style))end
+ end
+ local function restore(record,parent)
+  local n=Instance.new(record.class);n.Name=record.name
+  for key,value in pairs(record.properties)do
+   if key~='Transparency'or not n:IsA('GuiObject')then
+    local decoded=decode(value);if decoded~=nil then n[key]=decoded end
+   end
+  end
+  for _,child in ipairs(record.children)do restore(child,n)end
+  n.Parent=parent;return n
+ end
+ local function connect(button,fn)
+  button.Active=true;button.Selectable=true
+  button.Activated:Connect(function()
+   if w.app.dead then return end
+   local ok,err=xpcall(fn,debug.traceback)
+   if not ok then table.insert(w.app.errors,'Trade backup input: '..tostring(err));w.tell(err)end
+  end)
+ end
+ local function label(parent,value,x,y,width,height,color)
+  local n=w.make('TextLabel',parent,{BackgroundTransparency=1,Font=Enum.Font.Arcade,Text=tostring(value),TextSize=18,TextColor3=color or Color3.new(1,1,1),TextWrapped=true,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(width,height),ZIndex=74})
+  w.make('UIStroke',n,{Color=Color3.fromRGB(18,10,30),Thickness=2});return n
+ end
+ local panelTemplate
+ local function shell(name,title,width,height,onClose)
+  local n=restore(template,w.hud);n.Name=name;n:SetAttribute('CatalogPixelTradeBackup',true);n.Visible=false
+  local p=n:FindFirstChild('panel');panelTemplate=panelTemplate or p:Clone()
+  if width then
+   for _,c in ipairs(p:GetChildren())do if c.Name~='ribbon'and c.Name~='Close'and c.Name~='NavBack'then c:Destroy()end end
+   p.Size=UDim2.fromOffset(width,height)
+   local shadow=n:FindFirstChild('Frame');if shadow then shadow.Size=UDim2.fromOffset(width-6,height-6)end
+  end
+  p.ribbon.Label.Text=title;connect(p.Close,onClose);connect(p.NavBack,onClose);p.NavBack.Visible=false
+  local function fit()
+   if not n.Parent then return end
+   local scale=p:FindFirstChild('BackupFit')or w.make('UIScale',p,{Name='BackupFit'})
+   local sourceScale=w.hud:FindFirstChildOfClass('UIScale')
+   local screen=w.hud.AbsoluteSize/(sourceScale and sourceScale.Scale or 1)
+   scale.Scale=math.min(1,math.max(.1,(screen.X-110)/p.Size.X.Offset),math.max(.1,(screen.Y-90)/p.Size.Y.Offset))
+   local shadow=n:FindFirstChild('Frame');if shadow then local s=shadow:FindFirstChild('BackupFit')or w.make('UIScale',shadow,{Name='BackupFit'});s.Scale=scale.Scale end
+  end
+  local connection=w.hud:GetPropertyChangedSignal('AbsoluteSize'):Connect(fit)
+  n.Destroying:Connect(function()connection:Disconnect();windows[n]=nil end);fit()
+  windows[n]=true;return n,p
+ end
+ local function showOnly(n)
+  w.closeAll();for window in pairs(windows)do if window.Parent then window.Visible=window==n end end
+  n.Visible=true
+ end
+ local function nativeButton(parent,name,value,x,y,width,height,fn,color)
+  local b=panelTemplate:FindFirstChild('Ready'):Clone();b.Name=name;b.Position=UDim2.fromOffset(x,y);b.Size=UDim2.fromOffset(width,height);b.ImageColor3=color or Color3.fromRGB(80,170,255);b.Label.Text=value;b.Parent=parent;connect(b,fn);return b
+ end
+ local function clearCells(container)
+  for _,c in ipairs(container:GetChildren())do if c:IsA('GuiObject')then c:Destroy()end end
+ end
+ local function cell(parent,kind,item,size,name,onClick)
+  local holder=w.make('Frame',parent,{Name=name,BackgroundTransparency=1,Size=UDim2.fromOffset(size,size),ZIndex=73})
+  local ok,result=pcall(w.drawCell,holder,kind,item,size)
+  if not ok then
+   holder:ClearAllChildren();label(holder,item.t or item.k or'ITEM',0,0,size,size)
+   w.app.metrics.tradeCardFallbacks=(w.app.metrics.tradeCardFallbacks or 0)+1
+  end
+  local hit=w.make('TextButton',holder,{Name='Tap',Text='',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=90})
+  connect(hit,onClick);return holder
+ end
+ local api={}
+ local function hidePicker()
+  if picker then picker.Visible=false end
+  if view and root then root.Visible=true end
+ end
+ local function info(kind,item)
+  local name=kind=='gear'and(w.Equip.Defs[item.t]or{}).name or kind=='pet'and(w.Pets.Def(item.k)or{}).name or item.k
+  w.tell(name or'Item')
+ end
+ local function offers(container,offer,mine)
+  clearCells(container);local count=0
+  for _,kind in ipairs({'gear','pet','char','egg'})do
+   for _,item in ipairs(offer[({gear='gear',pet='pets',char='chars',egg='eggs'})[kind]]or{})do
+    count+=1
+    cell(container,kind,item,110,'Offer_'..kind..'_'..tostring(item.id or item.k),function()
+     if mine then w.call('remove',kind,item.id or item.k)else info(kind,item)end
+    end)
+   end
+  end
+  if count==0 then label(container,'NOTHING YET',0,0,110,110,Color3.fromRGB(170,160,205))end
+ end
+ function api.Show(session)
+  view=session
+  if not root or not root.Parent then
+   root=shell('Trade','TRADE',nil,nil,function()w.call('cancel')end)
+   local p=root.panel
+   connect(p.Ready,function()if view then w.call('ready',not view.youReady)end end)
+   connect(p.CancelTrade,function()w.call('cancel')end)
+   for _,kind in ipairs({'gear','pet','egg'})do connect(p.YourSide['Add_'..kind],function()api.Pick(kind)end)end
+  end
+  local p=root.panel
+  p.TheirSide:FindFirstChild('Label').Text=string.upper(tostring(session.partner)).."'S OFFER"
+  p.YourSide.i_check.Visible=session.youReady==true;p.TheirSide.i_check.Visible=session.themReady==true
+  offers(p.YourSide.Offer,session.you,true);offers(p.TheirSide.Offer,session.them,false)
+  p.Ready.Label.Text=session.youReady and'UNREADY'or'READY'
+  p.Ready.ImageColor3=session.youReady and Color3.fromRGB(255,150,40)or Color3.fromRGB(90,220,110)
+  if session.countdown then
+   if not countdownAt then countdownAt=os.clock()+session.countdown end
+   p.TradeStatus.Text='BOTH READY - TRADING IN '..math.max(0,math.ceil(countdownAt-os.clock()))..'...'
+  else
+   countdownAt=nil
+   p.TradeStatus.Text=session.youReady and('WAITING FOR '..string.upper(session.partner)..' TO PRESS READY')or session.themReady and(string.upper(session.partner)..' IS READY')or'PUT IN WHAT YOU WANT TO GIVE, THEN PRESS READY'
+  end
+  p.TradeStatus.TextColor3=session.themReady and Color3.fromRGB(150,230,255)or Color3.fromRGB(170,160,205)
+  showOnly(root)
+ end
+ function api.Pick(kind)
+  assert(view,'Open a local trade first')
+  if picker then picker:Destroy()end
+  local panel;picker,panel=shell('TradePick',kind=='gear'and'ADD GEAR'or kind=='pet'and'ADD A PET COPY'or'ADD ITEMS',kind=='egg'and 760 or 860,600,hidePicker)
+  local list=w.make('ScrollingFrame',panel,{Name='TradeItemList',BackgroundTransparency=1,Position=UDim2.fromOffset(18,50),Size=UDim2.new(1,-36,1,-74),AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ScrollBarThickness=8,ZIndex=72,BorderSizePixel=0})
+  local available=w.available(kind,view);local count=0
+  if kind=='egg'then
+   w.make('UIListLayout',list,{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
+   for _,entry in ipairs(available)do
+    count+=1;local item=entry.item
+    local row=w.make('Frame',list,{Name='EggRow_'..entry.id,Size=UDim2.new(1,-10,0,112),BackgroundColor3=Color3.fromRGB(44,33,88),ZIndex=73,LayoutOrder=count})
+    cell(row,'egg',item,90,'Icon',function()info('egg',item)end).Position=UDim2.fromOffset(10,10)
+    label(row,entry.name or entry.id,110,8,280,26);label(row,'YOU HAVE '..entry.count,110,38,280,26)
+    for i,n in ipairs({1,10,100})do
+     nativeButton(row,'AddEgg_'..entry.id..'_'..n,'+'..n,110+(i-1)*160,70,150,36,function()
+      local result=w.call('add','egg',entry.id,n);if result.ok then hidePicker()else w.tell(result.msg)end
+     end)
+    end
+   end
+  else
+   w.make('UIGridLayout',list,{CellSize=UDim2.fromOffset(110,110),CellPadding=UDim2.fromOffset(12,12),SortOrder=Enum.SortOrder.LayoutOrder,FillDirectionMaxCells=6})
+   for _,entry in ipairs(available)do
+    count+=1;local c=cell(list,kind,entry.item,110,'Pick_'..entry.id,function()
+     local result=w.call('add',kind,entry.id);if result.ok then hidePicker()else w.tell(result.msg)end
+    end);c.LayoutOrder=count
+   end
+  end
+  if count==0 then label(list,'NO AVAILABLE ITEMS TO TRADE',0,0,680,60,Color3.fromRGB(170,160,205))end
+  showOnly(picker)
+ end
+ function api.Answer(id,yes)
+  if not requestData or requestData.fromId~=id then return end
+  requestData=nil;if requestBox then requestBox.Visible=false end
+  w.call(yes and'yes'or'no',id)
+ end
+ function api.HasRequest()return requestData~=nil end
+ function api.Event(action,payload)
+  if action=='request'then
+   requestData=payload;local ticket=payload
+   if requestBox then requestBox:Destroy()end
+   local panel;requestBox,panel=shell('TradeRequest','TRADE REQUEST',620,300,function()api.Answer(payload.fromId,false)end)
+   label(panel,string.upper(payload.from)..' WANTS TO TRADE',24,70,572,60)
+   nativeButton(panel,'AcceptTrade','ACCEPT',30,180,260,70,function()api.Answer(payload.fromId,true)end,Color3.fromRGB(90,220,110))
+   nativeButton(panel,'DeclineTrade','DECLINE',320,180,260,70,function()api.Answer(payload.fromId,false)end,Color3.fromRGB(240,70,80))
+   showOnly(requestBox)
+   task.delay(payload.time or 30,function()if requestData==ticket then requestData=nil;if requestBox then requestBox.Visible=false end end end)
+  elseif action=='open'or action=='update'then api.Show(payload)
+  elseif action=='closed'or action=='done'then
+   view=nil;countdownAt=nil
+   for _,n in ipairs({root,picker,requestBox})do if n then n.Visible=false end end
+   requestData=nil
+   if action=='done'then
+    if doneBox then doneBox:Destroy()end
+    local panel;doneBox,panel=shell('TradeDone','TRADE COMPLETED!',760,460,function()doneBox.Visible=false end)
+    label(panel,'TRADE COMPLETED!',30,80,700,60,Color3.fromRGB(90,220,110))
+    local area=w.make('Frame',panel,{Name='ReceivedOffer',Position=UDim2.fromOffset(30,150),Size=UDim2.fromOffset(700,200),BackgroundTransparency=1})
+    w.make('UIGridLayout',area,{CellSize=UDim2.fromOffset(110,110),CellPadding=UDim2.fromOffset(12,12)})
+    offers(area,payload and payload.got or{},false)
+    nativeButton(panel,'Done','DONE',240,360,280,70,function()doneBox.Visible=false end,Color3.fromRGB(90,220,110));showOnly(doneBox)
+   elseif payload and payload.msg then w.tell(payload.msg)end
+  end
+ end
+ function api.Close()for n in pairs(windows)do if n.Parent then n.Visible=false end end end
+ function api.Cell(parent,kind,item,props)return cell(parent,kind,item,props.size or 110,props.Name or'Cell',props.Activated or function()info(kind,item)end)end
+ function api.Open()if view then api.Show(view)end end
+ function api.OnData()end
+ function api.RefreshList()end
+ function api.Init()end
+ table.insert(w.app.connections,game:GetService('RunService').Heartbeat:Connect(function()
+  if countdownAt and root and root.Parent and root.Visible then root.panel.TradeStatus.Text='BOTH READY - TRADING IN '..math.max(0,math.ceil(countdownAt-os.clock()))..'...'end
+ end))
+ table.insert(w.app.restoreCallbacks,function()if panelTemplate then panelTemplate:Destroy()end end)
+ return api
+end
+
 assert(type(decompile)=='function','Catalog Pixel requires native interface inspection support')
 local native,Kit
 local shopDefs,shopServices,purchaseProxy
@@ -515,11 +726,22 @@ loadNative=function(name)
  assert(job.ok,job.error);return job.result
 end
 Kit=loadNative('UIKit')
-native=loadNative('TradeUI');app.native=native
+native={};app.native=native
 local function empty()return {gear={},pets={},chars={},eggs={}}end
+function app:callGameUI(fn,...)
+ local identity=type(getthreadidentity)=='function'and getthreadidentity()
+ local scoped=identity and type(setthreadidentity)=='function'
+ if scoped then setthreadidentity(2)end
+ local result=table.pack(pcall(fn,...))
+ if scoped then setthreadidentity(identity)end
+ if not result[1]then error(result[2],0)end
+ return table.unpack(result,2,result.n)
+end
 closeWindows=function()
  app.purchaseEpoch=(app.purchaseEpoch or 0)+1
- if ctx.closeAll then ctx.closeAll()end
+ -- The game's closeAll now lazily loads its navigation modules. Run that
+ -- native boundary as game UI even when opened by an executor input callback.
+ if ctx.closeAll then app:callGameUI(ctx.closeAll)end
  for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
 end
 local function contextFor(name)
@@ -594,7 +816,131 @@ initNative=function(name)
  assert(job.ok,name..': '..tostring(job.error))
  return m
 end
-native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModules.TradeUI=native
+-- Guard only the Trade renderer. The session/inventory controller stays shared.
+do
+ local primary,backup,retired
+ local switching=false
+ local tradeRoots={Trade=true,TradePick=true,TradePiece=true,TradePet=true,TradeList=true,TradeDone=true,TradeRequest=true}
+ local function retireNative()
+  if primary and type(primary.Event)=='function'then pcall(primary.Event,'closed',{msg=''})end
+  if not retired then retired=make('Frame',nativeGui,{Name='RetiredTradeUI',Visible=false,Size=UDim2.fromScale(1,1),BackgroundTransparency=1})end
+  for _,n in ipairs(nativeHud:GetChildren())do
+   if tradeRoots[n.Name]and not n:GetAttribute('CatalogPixelTradeBackup')then n.Parent=retired end
+  end
+ end
+ local function available(kind,session)
+  local list,used={},{}
+  for _,item in ipairs(session.you[({gear='gear',pet='pets',egg='eggs'})[kind]]or{})do used[item.id or item.k]=true end
+  local ok,blocked=pcall(function()return require(RS.Shared.TradeItems)end)
+  if kind=='gear'then
+   for id,item in pairs(state.gear or{})do
+    if not used[id]and not realMeta.Wearer(state,id)and not(state.smithPending and state.smithPending.id==id)and realMeta.GearTradeable(item)and not(ok and blocked.IsGearBlocked(item))then
+     local copy=copied(item);copy.id=id;table.insert(list,{id=id,item=copy,order=-(item.r or 0),name=(Equip.Defs[item.t]or{}).name or item.t})
+    end
+   end
+  elseif kind=='pet'then
+   for id,item in pairs(state.petBag or{})do
+    local def=Pets.Def(item.k)
+    if def and id~=state.petId and not used[id]and not(ok and blocked.IsPetBlocked(item))then
+     local copy=copied(item);copy.id=id;table.insert(list,{id=id,item=copy,order=-(def.rarity or 0)*1000-(item.st or 0)*100,name=def.name or item.k})
+    end
+   end
+  elseif kind=='egg'then
+   for _,def in ipairs(Pets.Stacks)do
+    local count=Pets.Eggs(state,def.key)
+    if count>0 and not def.bound and not(ok and blocked.IsStackBlocked(def.key))and(def.key~='winter_egg'or state.paidOk==true)and(not Defs.IsRandomPass(def.pass)or session.canTradeVouchers==true)then
+     table.insert(list,{id=def.key,item={k=def.key,n=count},count=count,name=def.name or def.key,order=0})
+    end
+   end
+  end
+  table.sort(list,function(a,b)if a.order~=b.order then return a.order<b.order end;if a.name~=b.name then return a.name<b.name end;return a.id<b.id end)
+  return list
+ end
+ local function drawCell(parent,kind,item,size)
+  if kind=='gear'then return Kit.gearCell(parent,item,{size=size,ZIndex=74})end
+  if kind=='pet'then return initNative('PetsUI').Cell(parent,item,{size=size,ZIndex=74})end
+  if kind=='egg'then
+   local holder=app.catalogIcon(parent,'Item',item.k,size,UDim2.fromOffset(0,0))
+   make('TextLabel',holder,{Name='EggCount',Text='x'..tostring(item.n or 1),Font=Enum.Font.Arcade,TextSize=20,TextColor3=Kit.C.white,TextStrokeTransparency=0,TextStrokeColor3=Kit.C.ink,BackgroundTransparency=1,Position=UDim2.new(0,0,1,-28),Size=UDim2.new(1,0,0,28),ZIndex=80});return holder
+  end
+ end
+ local function activateBackup(reason)
+  if backup then return backup end
+  assert(not switching,'Trade backup initialization is already running');switching=true
+  app.tradeBackupReason=tostring(reason);app.tradeRenderer='backup'
+  retireNative()
+  backup=createTradeBackup({app=app,make=make,hud=nativeHud,data=data,Equip=Equip,Pets=Pets,tell=tell,closeAll=function()
+   -- A changed game's CloseAll must not prevent the saved window from opening.
+   app.purchaseEpoch=(app.purchaseEpoch or 0)+1
+   if ctx.closeAll then pcall(app.callGameUI,app,ctx.closeAll)end
+   retireNative()
+   for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
+  end,call=function(...)return localCall('Trade',...)end,available=available,drawCell=drawCell})
+  app.tradeBackup=backup;app.metrics.tradeFailovers=(app.metrics.tradeFailovers or 0)+1;switching=false
+  return backup
+ end
+ local function contract(method)
+  if method=='Show'then
+   local root=nativeHud:FindFirstChild('Trade')
+   if not root or not root.Visible then return false end
+   for _,key in ipairs({'Ready','CancelTrade','Add_gear','Add_pet','Add_egg'})do
+    local button=root:FindFirstChild(key,true)
+    if not button or not button:IsA('GuiButton')then return false end
+   end
+  elseif method=='Pick'then
+   local root=nativeHud:FindFirstChild('TradePick');if not root or not root.Visible then return false end
+  end
+  return true
+ end
+ local function invoke(method,...)
+  if backup then return backup[method](...)end
+  local args=table.pack(...)
+  local fn=primary and primary[method]
+  local result=table.pack(pcall(function()
+   assert(type(fn)=='function','Trade renderer is missing '..method)
+   local values=table.pack(fn(table.unpack(args,1,args.n)))
+   assert(contract(method),'Trade renderer layout changed: '..method)
+   if method=='Event'and args[1]=='request'then
+    local request=nativeHud:FindFirstChild('TradeRequest',true);local accept=request and request:FindFirstChild('AcceptTrade',true)
+    assert(request and request.Visible and accept and accept:IsA('GuiButton'),'Trade invitation layout changed')
+   end
+   return table.unpack(values,1,values.n)
+  end))
+  if result[1]then return table.unpack(result,2,result.n)end
+  local renderer=activateBackup(result[2])
+  if method~='Show'and tradeState then renderer.Show(copied(tradeState))end
+  return renderer[method](table.unpack(args,1,args.n))
+ end
+ for _,method in ipairs({'Show','Event','Pick','Answer','HasRequest','Cell','Open','Close','OnData','RefreshList'})do native[method]=function(...)return invoke(method,...)end end
+ local ok,err=xpcall(function()
+  primary=loadNative('TradeUI')
+  for _,key in ipairs({'Init','Show','Event','Pick','Answer','HasRequest','Cell','Open','Close'})do assert(type(primary[key])=='function','Trade renderer is missing '..key)end
+  primary.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModules.TradeUI=primary;app.tradeRenderer='native'
+ end,debug.traceback)
+ if not ok then activateBackup(err)end
+ if primary and not backup and type(hookfunction)=='function'then
+  -- Native Add buttons call their own Pick closure instead of the public proxy.
+  local rawPick=primary.Pick;local previous
+  previous=hookfunction(rawPick,function(kind)
+   if backup then if tradeState then backup.Show(copied(tradeState))end;return backup.Pick(kind)end
+   local success,result=xpcall(function()previous(kind);assert(contract('Pick'),'Trade picker layout changed')end,debug.traceback)
+   if not success then local renderer=activateBackup(result);if tradeState then renderer.Show(copied(tradeState))end;return renderer.Pick(kind)end
+   return result
+  end)
+  -- The outer proxy must call the unhooked function to avoid nested dispatch.
+  primary.Pick=previous
+  table.insert(app.restoreCallbacks,function()hookfunction(rawPick,previous)end)
+ end
+ local elapsed=0
+ table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function(dt)
+  elapsed+=dt;if elapsed<.5 or app.dead then return end;elapsed=0
+  if not backup and tradeState then
+   local root=nativeHud:FindFirstChild('Trade')
+   if not root or not root:FindFirstChild('Ready',true)then activateBackup('Trade window disappeared while open').Show(copied(tradeState))end
+  end
+ end))
+end
+
 openNative=function(kind,key)
  app.navigationCount=(app.navigationCount or 0)+1
  syncData()
@@ -790,6 +1136,9 @@ function app:setTradeAutoAccept(on)
 end
 local function tradeCall(action,kind,id,count)
  if action=='yes'then
+  local bot=app.botById and app:botById(app.invitedId)
+  if bot then app:selectBot(bot)end
+  app.invitedId=nil
   local session=app:openTrade(settings.partner)
   queueBotReady(session,false)
   return {ok=true}
@@ -1414,7 +1763,7 @@ local shopPlayers=setmetatable({
  PlayerAdded=membershipSignal(P.PlayerAdded,botAdded),PlayerRemoving=membershipSignal(P.PlayerRemoving,botRemoved),
  GetPlayers=function()
   local list=P:GetPlayers()
-  if app.bot then table.insert(list,app.bot.player)end
+  for _,bot in ipairs(app.activeBots and app:activeBots()or{})do table.insert(list,bot.player)end
   return list
  end
 },{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})
@@ -1425,13 +1774,13 @@ local function botAvatarImage(bot)
  return bot.avatarImage or(bot.avatarId and'rbxthumb://type=AvatarHeadShot&id='..bot.avatarId..'&w=150&h=150')or'rbxasset://textures/ui/GuiImagePlaceholder.png'
 end
 local function paintBotAvatar(node)
- local bot=app.bot
+ local bot=node.Parent and app:botById(tonumber(node.Parent.Name:match('GiftRow_(-%d+)')))
  if not bot or not node.Parent then return end
  local image=botAvatarImage(bot)
  if node.Image~=image then node.Image=image end
 end
 local function watchBotAvatar(node)
- if not(node:IsA('ImageLabel')and node.Name=='Avatar'and node.Parent and node.Parent.Name=='GiftRow_-100')then return end
+ if not(node:IsA('ImageLabel')and node.Name=='Avatar'and node.Parent and node.Parent.Name:match('^GiftRow_%-%d+$'))then return end
  for previous,c in pairs(botAvatarNodes)do if not previous.Parent then c:Disconnect();botAvatarNodes[previous]=nil end end
  if not botAvatarNodes[node]then
   botAvatarNodes[node]=node:GetPropertyChangedSignal('Image'):Connect(function()paintBotAvatar(node)end)
@@ -1441,23 +1790,23 @@ end
 table.insert(app.connections,nativeHud.DescendantAdded:Connect(watchBotAvatar))
 table.insert(app.restoreCallbacks,function()for _,c in pairs(botAvatarNodes)do c:Disconnect()end end)
 function app:refreshGiftBot()
- local bot=self.bot
- local window=nativeHud:FindFirstChild('GiftWindow')
- local row=bot and window and window:FindFirstChild('GiftRow_'..bot.id,true)
- local avatar=row and row:FindFirstChild('Avatar')
- if avatar then watchBotAvatar(avatar)end
+ local window=nativeHud:FindFirstChild('GiftWindow');if not window then return end
+ for _,bot in ipairs(self:activeBots())do
+  local row=window:FindFirstChild('GiftRow_'..bot.id,true);local avatar=row and row:FindFirstChild('Avatar')
+  if avatar then watchBotAvatar(avatar)end
+ end
 end
 function app:resolveBotAvatar(bot)
  task.spawn(function()
   local ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)
-  if not ok or app.dead or app.bot~=bot then return end
+  if not ok or app.dead or not app:isBotActive(bot) then return end
   local cached=avatarCache[bot.name:lower()]
   if cached and cached.id==id then bot.avatarImage=cached.image end
   bot.avatarId=id;app:refreshGiftBot()
   for attempt=1,3 do
    local ready,image
    ok,image,ready=pcall(P.GetUserThumbnailAsync,P,id,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
-   if app.dead or app.bot~=bot then return end
+   if app.dead or not app:isBotActive(bot) then return end
    if ok and ready and type(image)=='string'and image~=''then bot.avatarImage=image;break end
    if attempt<3 then task.wait(.5)end
   end
@@ -1465,7 +1814,7 @@ function app:resolveBotAvatar(bot)
   app:refreshGiftBot()
   local image=botAvatarImage(bot)
   local loaded=pcall(function()game:GetService('ContentProvider'):PreloadAsync({image})end)
-  if app.dead or app.bot~=bot then return end
+  if app.dead or not app:isBotActive(bot) then return end
   local notice=bot.notice
   if loaded and notice and notice==app.joinNotice and notice.Parent then
    local avatar=notice:FindFirstChild('Face_1',true)or notice:FindFirstChild('Avatar',true)
@@ -2811,6 +3160,27 @@ local function restoreFriendLabels()
  if app.friendDetail then app.friendDetail:Destroy();app.friendDetail=nil end
 end
 table.insert(app.restoreCallbacks,restoreFriendLabels)
+function app:activeBots()
+ local list={};for _,bot in pairs(self.bots or{})do table.insert(list,bot)end
+ table.sort(list,function(a,b)return a.id>b.id end);return list
+end
+function app:botById(id)return(self.bots or{})[id]end
+function app:findBot(name)
+ local key=tostring(name or''):match('^%s*(.-)%s*$'):gsub('^@+',''):lower()
+ for _,bot in ipairs(self:activeBots())do if bot.name:lower()==key then return bot end end
+end
+function app:isBotActive(bot)return bot and self:botById(bot.id)==bot end
+function app:selectBot(bot)
+ assert(self:isBotActive(bot),'Bot is no longer joined')
+ if self.pendingBotTradeRequest and self.pendingBotTradeRequest.bot~=bot then self.pendingBotTradeRequest=nil end
+ self.bot=bot;settings.partner=bot.name;save(true);self:updateBotStatus();return bot
+end
+function app:saveJoinedBots()
+ settings.joinedBots={};for _,bot in ipairs(self:activeBots())do table.insert(settings.joinedBots,{name=bot.name,profile=copied(bot.profile),forgotten=bot.profileForgotten==true})end;save(true)
+end
+function app:removeAllBots()
+ for _,bot in ipairs(self:activeBots())do self:removeBot(bot.id)end
+end
 function app:updateBotStatus()
  local message=self.bot and('@'..self.bot.name..' · +5% · available in Gift')or'No bot joined'
  for _,key in ipairs({'TradeBotStatus','ShopBotStatus'})do
@@ -2835,7 +3205,7 @@ function app:updateFriendBoost()
    self.friendChip.ZIndex=original.ZIndex;self.friendChip.Position=original.Position;self.friendChip.Size=original.Size
   end
   self.friendChip.Visible=true
-  local percent=readBoost(original)+5;self.friendPercent=percent
+  local count=#self:activeBots();local percent=math.min(20,readBoost(original)+5*count);self.friendPercent=percent
   if original and original:IsA('TextLabel')then
    self.hiddenFriendLabels=self.hiddenFriendLabels or{}
    if self.hiddenFriendLabels[original]==nil then self.hiddenFriendLabels[original]=original.Visible end
@@ -2848,7 +3218,7 @@ function app:updateFriendBoost()
     end
     if self.hiddenFriendLabels[detail]==nil then self.hiddenFriendLabels[detail]=detail.Visible end
     detail.Visible=false;self.friendDetail.Visible=true
-    self.friendDetail.Text=detail.Text:gsub('%+%d+%%','+'..percent..'%%'):gsub('(%d+) FRIEND',function(n)return(tonumber(n)+1)..' FRIEND'end)
+    self.friendDetail.Text=detail.Text:gsub('FRIEND BOOST: %+%d+%%','FRIEND BOOST: +'..percent..'%%'):gsub('(%d+) FRIEND',function(n)return(tonumber(n)+count)..' FRIEND'end)
    end
   end
   for _,n in ipairs(self.friendChip:GetDescendants())do
@@ -2859,31 +3229,38 @@ function app:updateFriendBoost()
   end
  end
 end
-function app:removeBot()
- self.pendingBotTradeRequest=nil
- if self.collapseBotRoster then self:collapseBotRoster()end
- if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
- if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
- local old=self.bot;self.bot=nil;self.friendPercent=nil
- self:updateBotStatus()
+function app:removeBot(id)
+ local old;if id~=nil then old=self:botById(id)else old=self.bot end;if not old then return false end
+ if self.pendingBotTradeRequest and self.pendingBotTradeRequest.bot==old then self.pendingBotTradeRequest=nil end
+ if old.notice then if self.joinNotice==old.notice then self.joinNotice=nil end;old.notice:Destroy()end
+ if self.invitedId==old.id then native.Answer(self.invitedId,false);self.invitedId=nil end
+ self.bots[old.id]=nil
+ if self.bot==old then self.bot=self:activeBots()[1];settings.partner=self.bot and self.bot.name or''end
  if old and self.onBotChanged then self:onBotChanged(old)end
+ if self.tradeState()and self.tradeState().partner:lower()==old.name:lower()then localCall('Trade','cancel')end
+ self:saveJoinedBots();self:updateBotStatus()
  if self.refreshPlayersRoster then self:refreshPlayersRoster()end
- if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
- restoreFriendLabels()
- if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
- localCall('Trade','cancel');tell('Bot removed')
+ if self.bot then self:updateFriendBoost()
+ else self.friendPercent=nil;if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end;restoreFriendLabels()end
+ tell('Bot removed');return true
 end
-function app:spawnBot(name)
+function app:spawnBot(name,quiet,restored)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
+ local joined=self:findBot(name);if joined then return self:selectBot(joined)end
  settings.partner=name;save(true)
  if self.collapseBotRoster then self:collapseBotRoster(true)end
- if self.bot then self:removeBot()end
- self.bot={name=name,id=-100}
- self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
- if self.buildBotProfile then self:buildBotProfile(self.bot)end
+ self.bots=self.bots or{};self.botSequence=(self.botSequence or 99)+1
+ self.bot={name=name,id=-self.botSequence};self.bots[self.bot.id]=self.bot
+ self.bot.player={Name=name,DisplayName=name,UserId=self.bot.id,Parent=P}
+ if restored and restored.profile then
+  self.bot.profile=copied(restored.profile);self.bot.profileForgotten=restored.forgotten==true
+  if not self.bot.profileForgotten then self:rememberBotProfile(self.bot)end
+ elseif self.buildBotProfile then self:buildBotProfile(self.bot)end
+ self:saveJoinedBots()
  self:updateBotStatus()
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
+ if quiet then self:resolveBotAvatar(self.bot);return self.bot end
  if self.friendPercent then
   require(clientModule('UI')).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
   self.lastFriendBoostToast='FRIEND BOOST +'..self.friendPercent..'% GEMS'
@@ -2919,6 +3296,17 @@ local boostClock=0
 table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
  if os.clock()-boostClock>.5 then boostClock=os.clock();app:updateFriendBoost()end
 end))
+function app:drawActiveBots(root,y,width)
+ if not self.tradeActiveOpen then return y end
+ local bots=self:activeBots()
+ button(root,'Remove ALL ('..#bots..')',0,y,width,32,function()self:removeAllBots();render()end,Color3.fromRGB(150,45,65)).Name='RemoveAllBots';y+=40
+ for _,bot in ipairs(bots)do
+  local row=make('Frame',root,{Name='ActiveBotRow',BackgroundTransparency=1,Position=UDim2.fromOffset(0,y),Size=UDim2.fromOffset(width,36)});row:SetAttribute('BotId',bot.id)
+  button(row,(self.bot==bot and'• 'or'')..'@'..bot.name,0,0,width-82,32,function()self:selectBot(bot);render()end,self.bot==bot and blue or surface).Name='SelectActiveBot'
+  local remove=button(row,'Remove',width-76,0,76,32,function()self:removeBot(bot.id);render()end);remove.Name='RemoveActiveBot';remove:SetAttribute('BotId',bot.id);y+=40
+ end
+ return y
+end
 function app:drawSavedBots(root,y,width)
  local entries=self:savedBotProfiles()
  button(root,(self.tradeSavedOpen and'Hide saved bots'or'Saved bots')..' ('..#entries..')',0,y,width,32,function()self.tradeSavedOpen=not self.tradeSavedOpen;render()end,self.tradeSavedOpen and blue or surface).Name='SavedBotsToggle';y+=40
@@ -2960,7 +3348,7 @@ local function tradePage()
  button(root,'Bot join',0,76,half,36,function()app:spawnBot(target.Text);render()end,blue).Name='TradeBotJoin'
  button(root,'Bot invites you',half+8,76,half,36,function()ensureBot();app:inviteBot()end).Name='TradeInvite'
  button(root,'Open Trade',0,120,half,36,function()local bot=ensureBot();app:openTrade(bot.name)end,blue).Name='TradeOpen'
- button(root,'Remove bot',half+8,120,half,36,function()app:removeBot()end).Name='TradeBotRemove'
+ button(root,'Remove bots ('..#app:activeBots()..')',half+8,120,half,36,function()app.tradeActiveOpen=not app.tradeActiveOpen;render()end).Name='TradeBotRemove'
  button(root,settings.tradeAutoAccept and'Bot Auto Accept: ON'or'Bot Auto Accept: OFF',0,164,width,32,function()app:setTradeAutoAccept(not settings.tradeAutoAccept);render()end,settings.tradeAutoAccept and blue or surface).Name='TradeAutoAccept'
  text(root,'ON: bot accepts after 3 seconds. OFF: use Partner Ready.',0,200,width,26,10)
  button(root,'Partner Ready',0,232,half,34,function()app:partnerReady()end)
@@ -2980,6 +3368,7 @@ local function tradePage()
   local apply=button(root,'Apply manual stats',0,y,width,32,function()app:setBotManual(level.Text,power.Text);render()end);apply.Name='ApplyBotStats';apply.Interactable=not settings.botRandomProfile;y+=40
   text(root,profile and(Defs.Chars[profile.fav].name..' - LV '..profile.level..' - '..Kit.short(profile.power)..((profile.vipLevel or 0)>0 and' - VIP '..profile.vipLevel or' - No VIP'))or'New names: Secret, Lv 90-170, Power 110.1K-300.2K. No VIP 30%; VIP 1-4 each 17.5%.',0,y,width,36,10).Name='BotProfileSummary';y+=44
  end
+ y=app:drawActiveBots(root,y,width)
  y=app:drawSavedBots(root,y,width)
  button(root,'Open Bag',0,y,half,34,function()openNative('Item')end)
  button(root,'Open Pets',half+8,y,half,34,function()openNative('Pet')end);y+=42
@@ -3349,7 +3738,8 @@ end)()
  function app:rememberBotProfile(bot)
   local key=profileKey(bot.name);local profile=cleanProfile(bot.profile)
   assert(key~=''and profile,'Invalid bot profile')
-  bot.profileForgotten=nil;settings.botProfiles[key]={name=key,profile=profile};save(true)
+  bot.profileForgotten=nil;settings.botProfiles[key]={name=key,profile=profile}
+  if self:isBotActive(bot)then self:saveJoinedBots()else save(true)end
  end
  function app:savedBotProfiles()
   local list={}
@@ -3361,11 +3751,24 @@ end)()
   local key=profileKey(name)
   if not settings.botProfiles[key]then return false end
   settings.botProfiles[key]=nil
-  if self.bot and profileKey(self.bot.name)==key then self.bot.profileForgotten=true end
-  save(true);return true
+  for _,bot in ipairs(self:activeBots())do if profileKey(bot.name)==key then bot.profileForgotten=true end end
+  self:saveJoinedBots();save(true);return true
  end
- if carriedBot and not settings.botProfiles[profileKey(carriedBot.name)]and cleanProfile(carriedBot.profile)then app:rememberBotProfile(carriedBot)end
+ if carriedBot and cleanProfile(carriedBot.profile)then
+  if not settings.botProfiles[profileKey(carriedBot.name)]then app:rememberBotProfile(carriedBot)end
+  if settings.joinedBots==nil then settings.joinedBots={{name=carriedBot.name,profile=carriedBot.profile}}end
+ end
  carriedBot=nil
+ function app:restoreJoinedBots()
+  local entries=copied(type(settings.joinedBots)=='table'and settings.joinedBots or{});local selected=settings.partner
+  for _,entry in ipairs(entries)do
+   if type(entry)=='string'then entry={name=entry}end
+   if type(entry)=='table'and type(entry.name)=='string'and profileKey(entry.name)~=''then
+    local profile=cleanProfile(entry.profile);self:spawnBot(entry.name,true,profile and{profile=profile,forgotten=entry.forgotten}or nil)
+   end
+  end
+  local bot=self:findBot(selected);if bot then self:selectBot(bot)end
+ end
  function app:randomBotProfile()
   local level=math.random(90,170)
   local t=math.clamp((level-90)/80+(math.random()-.5)*.16,0,1)
@@ -3407,11 +3810,12 @@ end)()
    end
    table.insert(list,row)
   end
-  local bot=self.bot
-  if bot and settings.botRosterEnabled then
+  for _,bot in ipairs(self:activeBots())do
+  if settings.botRosterEnabled then
    local profile=bot.profile or self:buildBotProfile(bot)
    local vip=math.clamp(math.floor(profile.vipLevel or 0),0,4)
    table.insert(list,{p=bot.player,id=bot.id,name=bot.name,fav=profile.fav,favEvo=false,level=profile.level,power=profile.power,vip=vip>0,vipLevel=vip,me=false,duel=false,sovereign=false})
+  end
   end
   self.metrics.rosterCount=#list
   return list
@@ -3472,7 +3876,7 @@ end)()
  end
  function app:collapseBotRoster(force)
   local drop=ctx.hud:FindFirstChild('PlayersDrop',true)
-  local row=drop and drop:FindFirstChild('Player_-100',true)
+  local row=self.bot and drop and drop:FindFirstChild('Player_'..self.bot.id,true)
   if drop and drop.Visible and(force or row and row:FindFirstChild('Actions',true))then
    callRoster(roster.Close);callRoster(roster.Toggle)
   end
@@ -3485,7 +3889,7 @@ end)()
  local function route(original,handler)
   local prior
   prior=hookfunction(original,function(id,...)
-   if not app.dead and id==-100 then if app.bot then return handler(app.bot,...)end;return end
+   if not app.dead and type(id)=='number'and id<0 then local bot=app:botById(id);if bot then app:selectBot(bot);return handler(bot,...)end;return end
    return prior(id,...)
   end)
   table.insert(app.restoreCallbacks,function()hookfunction(original,prior)end)
@@ -3498,7 +3902,7 @@ end)()
   self.lastBotTradeToast='ASKED '..string.upper(bot.name)..' TO TRADE - WAITING FOR AN ANSWER'
   require(clientModule('UI')).Toast(self.lastBotTradeToast,Kit.C.cyan)
   task.delay(3,function()
-   if self.dead or self.bot~=bot or self.pendingBotTradeRequest~=ticket then return end
+   if self.dead or not self:isBotActive(bot)or self.pendingBotTradeRequest~=ticket then return end
    self.pendingBotTradeRequest=nil
    if not self.tradeState()then self:openTrade(bot.name)end
   end)
@@ -3613,6 +4017,7 @@ app.navigate=function(cat,sub)rememberScroll();category=cat;subtype=sub=='PetSki
 app.drawBag=function()openNative('Item')end
 for key,value in pairs(settings.hud or{})do pcall(app.applyHUD,app,key,value)end
 app:installRoutes()
+app:restoreJoinedBots()
 app:setLayout(layout)
 if settings.patch.petId~=nil or settings.patch.petSkinOn or settings.patch.petSkinHide then task.defer(updatePetView)end
 return app

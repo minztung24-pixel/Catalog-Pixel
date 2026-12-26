@@ -1,0 +1,77 @@
+{
+  "version": "2.3.24",
+  "ok": true,
+  "runtimeChecks": {
+    "tradeFailover": {
+      "Trade decompile failure automatically builds the embedded saved layout": {
+        "ok": true
+      },
+      "Backup invitations accept the requested bot even after another bot is selected": {
+        "ok": true
+      },
+      "Native Add Gear callback fails over when its own picker errors": {
+        "ok": true
+      },
+      "Changed invitation UI switches before the request can disappear": {
+        "ok": true
+      },
+      "Backup Gear Pet Item pickers add remove and preserve exact copy data": {
+        "ok": true
+      },
+      "Missing TradeUI at startup and incompatible exports still allow full Catalog startup": {
+        "ok": true
+      },
+      "Cancel invalidates automatic readiness without consuming the offer": {
+        "ok": true
+      },
+      "Runtime Show error fails over without resetting offer readiness or pending Auto Accept": {
+        "ok": true
+      },
+      "Healthy native Trade remains preferred and keeps UI identity": {
+        "ok": true
+      },
+      "Backup Ready auto accepts at three seconds and completion uses the shared inventory controller": {
+        "ok": true
+      },
+      "Silent changed native layout and removed open window automatically switch": {
+        "ok": true
+      }
+    },
+    "multipleBots": {
+      "Trade identity fix and Auto Accept continue to work": {
+        "ok": true
+      },
+      "Native row actions select the matching negative bot ID and open its Trade after three seconds": {
+        "ok": true
+      },
+      "Individual Remove and Remove ALL UI affect joined bots only and persist after reload": {
+        "ok": true
+      },
+      "Reload restores every joined name, selected bot and exact profile; forgetting history stays separate": {
+        "ok": true
+      },
+      "Removing another bot preserves pending request, active Trade and offer": {
+        "ok": true
+      },
+      "Three joined bots have distinct IDs and joining an existing case-folded name is idempotent": {
+        "ok": true
+      },
+      "Every active bot appears in Gift and roster; avatars finish after selection changes": {
+        "ok": true
+      }
+    }
+  },
+  "passedChecks": 18,
+  "testSettingsAndBackupUnchanged": true,
+  "applied": true,
+  "clientSha256": "deb09d8f954d94c519e366c30c02208d6862db5826b1e3c6ba51f63527309b83",
+  "visualVerification": {
+    "savedLayoutObservedInGame": true,
+    "physicalCancelObservedClosingWindow": true
+  },
+  "scope": "TradeUI module missing, decompile/export/init incompatibility, synchronous Show/Pick failure, incompatible main or invitation controls, and removal of an open Trade window.",
+  "limitations": [
+    "Core game data, non-Trade UI modules, executor support and externally hosted artwork remain dependencies.",
+    "Other interactive paths were checked through their real GUI Activated handlers; physical clicks were not individually verified for every button."
+  ]
+}

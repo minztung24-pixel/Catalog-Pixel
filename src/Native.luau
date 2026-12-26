@@ -204,11 +204,22 @@ loadNative=function(name)
  assert(job.ok,job.error);return job.result
 end
 Kit=loadNative('UIKit')
-native=loadNative('TradeUI');app.native=native
+native={};app.native=native
 local function empty()return {gear={},pets={},chars={},eggs={}}end
+function app:callGameUI(fn,...)
+ local identity=type(getthreadidentity)=='function'and getthreadidentity()
+ local scoped=identity and type(setthreadidentity)=='function'
+ if scoped then setthreadidentity(2)end
+ local result=table.pack(pcall(fn,...))
+ if scoped then setthreadidentity(identity)end
+ if not result[1]then error(result[2],0)end
+ return table.unpack(result,2,result.n)
+end
 closeWindows=function()
  app.purchaseEpoch=(app.purchaseEpoch or 0)+1
- if ctx.closeAll then ctx.closeAll()end
+ -- The game's closeAll now lazily loads its navigation modules. Run that
+ -- native boundary as game UI even when opened by an executor input callback.
+ if ctx.closeAll then app:callGameUI(ctx.closeAll)end
  for _,n in ipairs(nativeHud:GetChildren())do if n:IsA('GuiObject')then n.Visible=false end end
 end
 local function contextFor(name)
@@ -283,7 +294,7 @@ initNative=function(name)
  assert(job.ok,name..': '..tostring(job.error))
  return m
 end
-native.Init(contextFor('TradeUI'));app.initialized.TradeUI=true;initializedModules.TradeUI=native
+-- TRADE_RENDERER_BRIDGE
 openNative=function(kind,key)
  app.navigationCount=(app.navigationCount or 0)+1
  syncData()
@@ -436,6 +447,7 @@ end
 table.insert(app.restoreCallbacks,restorePets)
 app.forwardPetEvent=forwardPetEvent
 local tradeEpoch=0
+local autoReadyEpoch=0
 local function finishIfReady()
  if not tradeState or not(tradeState.youReady and tradeState.themReady)then return end
  local session=tradeState;tradeEpoch+=1;local token=tradeEpoch
@@ -450,32 +462,49 @@ local function finishIfReady()
  end)
 end
 local function refreshTrade()
+ autoReadyEpoch+=1
  tradeEpoch+=1
  if tradeState then tradeState.countdown=nil;native.Show(copied(tradeState));finishIfReady()end
 end
 function app:openTrade(name)
+ self.pendingBotTradeRequest=nil
+ autoReadyEpoch+=1
  self.lastTradeDone=false
  settings.partner=tostring(name or settings.partner):match('^%s*(.-)%s*$');save(true)
  tradeState={partner=settings.partner~=''and settings.partner or'Local Bot',you=empty(),them=empty(),youReady=false,themReady=false}
  native.Show(copied(tradeState));return tradeState
 end
 function app:partnerReady()if tradeState then tradeState.themReady=not tradeState.themReady;refreshTrade()end end
+local function queueBotReady(session,requiresReady)
+ if not settings.tradeAutoAccept then return end
+ autoReadyEpoch+=1;local token=autoReadyEpoch
+ task.delay(3,function()
+  if app.dead or token~=autoReadyEpoch or not settings.tradeAutoAccept or tradeState~=session or session.themReady or(requiresReady and not session.youReady)then return end
+  session.themReady=true;refreshTrade()
+ end)
+end
+function app:setTradeAutoAccept(on)
+ settings.tradeAutoAccept=on==true;autoReadyEpoch+=1;save(true)
+ if settings.tradeAutoAccept and tradeState and tradeState.youReady and not tradeState.themReady then queueBotReady(tradeState,true)end
+ return settings.tradeAutoAccept
+end
 local function tradeCall(action,kind,id,count)
  if action=='yes'then
+  local bot=app.botById and app:botById(app.invitedId)
+  if bot then app:selectBot(bot)end
+  app.invitedId=nil
   local session=app:openTrade(settings.partner)
-  task.delay(2,function()if not app.dead and tradeState==session then session.themReady=true;refreshTrade()end end)
+  queueBotReady(session,false)
   return {ok=true}
  end
  if action=='no'then return {ok=true}end
  if action=='ask'then app:inviteBot();return {ok=true}end
- if action=='cancel'then tradeState=nil;native.Event('closed',{msg='Local trade closed'});return {ok=true}end
+ if action=='cancel'then app.pendingBotTradeRequest=nil;autoReadyEpoch+=1;tradeState=nil;native.Event('closed',{msg='Local trade closed'});return {ok=true}end
  if not tradeState then return {ok=false,msg='Open a local trade first'}end
  if action=='ready'then
   local session=tradeState;session.youReady=kind==true;refreshTrade()
   if session.youReady and not session.themReady then
-   task.delay(2,function()
-    if not app.dead and tradeState==session and session.youReady then session.themReady=true;refreshTrade()end
-   end)
+   queueBotReady(session,true)
   end
   return {ok=true}
  end
@@ -554,6 +583,7 @@ localCall=function(channel,action,a,b,c)
  save(true);task.defer(refreshNative);return {ok=true}
 end
 function app:inviteBot()
+ self.pendingBotTradeRequest=nil
  assert(self.bot,'Spawn the local bot first')
  self.invitedId=self.bot.id
  native.Event('request',{fromId=self.bot.id,from=self.bot.name,time=30})

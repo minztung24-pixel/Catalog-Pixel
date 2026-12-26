@@ -54,7 +54,7 @@ local shopPlayers=setmetatable({
  PlayerAdded=membershipSignal(P.PlayerAdded,botAdded),PlayerRemoving=membershipSignal(P.PlayerRemoving,botRemoved),
  GetPlayers=function()
   local list=P:GetPlayers()
-  if app.bot then table.insert(list,app.bot.player)end
+  for _,bot in ipairs(app.activeBots and app:activeBots()or{})do table.insert(list,bot.player)end
   return list
  end
 },{__index=function(_,key)local value=P[key];if type(value)=='function'then return function(_,...)return value(P,...)end end;return value end})
@@ -65,13 +65,13 @@ local function botAvatarImage(bot)
  return bot.avatarImage or(bot.avatarId and'rbxthumb://type=AvatarHeadShot&id='..bot.avatarId..'&w=150&h=150')or'rbxasset://textures/ui/GuiImagePlaceholder.png'
 end
 local function paintBotAvatar(node)
- local bot=app.bot
+ local bot=node.Parent and app:botById(tonumber(node.Parent.Name:match('GiftRow_(-%d+)')))
  if not bot or not node.Parent then return end
  local image=botAvatarImage(bot)
  if node.Image~=image then node.Image=image end
 end
 local function watchBotAvatar(node)
- if not(node:IsA('ImageLabel')and node.Name=='Avatar'and node.Parent and node.Parent.Name=='GiftRow_-100')then return end
+ if not(node:IsA('ImageLabel')and node.Name=='Avatar'and node.Parent and node.Parent.Name:match('^GiftRow_%-%d+$'))then return end
  for previous,c in pairs(botAvatarNodes)do if not previous.Parent then c:Disconnect();botAvatarNodes[previous]=nil end end
  if not botAvatarNodes[node]then
   botAvatarNodes[node]=node:GetPropertyChangedSignal('Image'):Connect(function()paintBotAvatar(node)end)
@@ -81,33 +81,37 @@ end
 table.insert(app.connections,nativeHud.DescendantAdded:Connect(watchBotAvatar))
 table.insert(app.restoreCallbacks,function()for _,c in pairs(botAvatarNodes)do c:Disconnect()end end)
 function app:refreshGiftBot()
- local bot=self.bot
- local window=nativeHud:FindFirstChild('GiftWindow')
- local row=bot and window and window:FindFirstChild('GiftRow_'..bot.id,true)
- local avatar=row and row:FindFirstChild('Avatar')
- if avatar then watchBotAvatar(avatar)end
+ local window=nativeHud:FindFirstChild('GiftWindow');if not window then return end
+ for _,bot in ipairs(self:activeBots())do
+  local row=window:FindFirstChild('GiftRow_'..bot.id,true);local avatar=row and row:FindFirstChild('Avatar')
+  if avatar then watchBotAvatar(avatar)end
+ end
 end
 function app:resolveBotAvatar(bot)
- local cached=avatarCache[bot.name:lower()]
- if cached then bot.avatarId=cached.id;bot.avatarImage=cached.image;self:refreshGiftBot()end
  task.spawn(function()
-  local ok,id=true,bot.avatarId
-  if not id then ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)end
-  if not ok or app.dead or app.bot~=bot then return end
+  local ok,id=pcall(P.GetUserIdFromNameAsync,P,bot.name)
+  if not ok or app.dead or not app:isBotActive(bot) then return end
+  local cached=avatarCache[bot.name:lower()]
+  if cached and cached.id==id then bot.avatarImage=cached.image end
   bot.avatarId=id;app:refreshGiftBot()
   for attempt=1,3 do
    local ready,image
    ok,image,ready=pcall(P.GetUserThumbnailAsync,P,id,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
-   if app.dead or app.bot~=bot then return end
+   if app.dead or not app:isBotActive(bot) then return end
    if ok and ready and type(image)=='string'and image~=''then bot.avatarImage=image;break end
    if attempt<3 then task.wait(.5)end
   end
   avatarCache[bot.name:lower()]={id=id,image=bot.avatarImage}
   app:refreshGiftBot()
-  local notice=app.joinNotice
-  if notice and notice.Parent then
+  local image=botAvatarImage(bot)
+  local loaded=pcall(function()game:GetService('ContentProvider'):PreloadAsync({image})end)
+  if app.dead or not app:isBotActive(bot) then return end
+  local notice=bot.notice
+  if loaded and notice and notice==app.joinNotice and notice.Parent then
    local avatar=notice:FindFirstChild('Face_1',true)or notice:FindFirstChild('Avatar',true)
-   if avatar then avatar.Image=botAvatarImage(bot)end
+   if avatar then avatar.Image=image end
+   notice.Visible=true;bot.noticeShown=true
+   task.delay(6,function()if notice.Parent then notice:Destroy()end end)
   end
  end)
 end

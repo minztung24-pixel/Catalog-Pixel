@@ -372,6 +372,27 @@ local function restoreFriendLabels()
  if app.friendDetail then app.friendDetail:Destroy();app.friendDetail=nil end
 end
 table.insert(app.restoreCallbacks,restoreFriendLabels)
+function app:activeBots()
+ local list={};for _,bot in pairs(self.bots or{})do table.insert(list,bot)end
+ table.sort(list,function(a,b)return a.id>b.id end);return list
+end
+function app:botById(id)return(self.bots or{})[id]end
+function app:findBot(name)
+ local key=tostring(name or''):match('^%s*(.-)%s*$'):gsub('^@+',''):lower()
+ for _,bot in ipairs(self:activeBots())do if bot.name:lower()==key then return bot end end
+end
+function app:isBotActive(bot)return bot and self:botById(bot.id)==bot end
+function app:selectBot(bot)
+ assert(self:isBotActive(bot),'Bot is no longer joined')
+ if self.pendingBotTradeRequest and self.pendingBotTradeRequest.bot~=bot then self.pendingBotTradeRequest=nil end
+ self.bot=bot;settings.partner=bot.name;save(true);self:updateBotStatus();return bot
+end
+function app:saveJoinedBots()
+ settings.joinedBots={};for _,bot in ipairs(self:activeBots())do table.insert(settings.joinedBots,{name=bot.name,profile=copied(bot.profile),forgotten=bot.profileForgotten==true})end;save(true)
+end
+function app:removeAllBots()
+ for _,bot in ipairs(self:activeBots())do self:removeBot(bot.id)end
+end
 function app:updateBotStatus()
  local message=self.bot and('@'..self.bot.name..' · +5% · available in Gift')or'No bot joined'
  for _,key in ipairs({'TradeBotStatus','ShopBotStatus'})do
@@ -396,7 +417,7 @@ function app:updateFriendBoost()
    self.friendChip.ZIndex=original.ZIndex;self.friendChip.Position=original.Position;self.friendChip.Size=original.Size
   end
   self.friendChip.Visible=true
-  local percent=readBoost(original)+5;self.friendPercent=percent
+  local count=#self:activeBots();local percent=math.min(20,readBoost(original)+5*count);self.friendPercent=percent
   if original and original:IsA('TextLabel')then
    self.hiddenFriendLabels=self.hiddenFriendLabels or{}
    if self.hiddenFriendLabels[original]==nil then self.hiddenFriendLabels[original]=original.Visible end
@@ -409,7 +430,7 @@ function app:updateFriendBoost()
     end
     if self.hiddenFriendLabels[detail]==nil then self.hiddenFriendLabels[detail]=detail.Visible end
     detail.Visible=false;self.friendDetail.Visible=true
-    self.friendDetail.Text=detail.Text:gsub('%+%d+%%','+'..percent..'%%'):gsub('(%d+) FRIEND',function(n)return(tonumber(n)+1)..' FRIEND'end)
+    self.friendDetail.Text=detail.Text:gsub('FRIEND BOOST: %+%d+%%','FRIEND BOOST: +'..percent..'%%'):gsub('(%d+) FRIEND',function(n)return(tonumber(n)+count)..' FRIEND'end)
    end
   end
   for _,n in ipairs(self.friendChip:GetDescendants())do
@@ -420,25 +441,38 @@ function app:updateFriendBoost()
   end
  end
 end
-function app:removeBot()
- if self.invitedId then native.Answer(self.invitedId,false);self.invitedId=nil end
- local old=self.bot;self.bot=nil;self.friendPercent=nil
- self:updateBotStatus()
+function app:removeBot(id)
+ local old;if id~=nil then old=self:botById(id)else old=self.bot end;if not old then return false end
+ if self.pendingBotTradeRequest and self.pendingBotTradeRequest.bot==old then self.pendingBotTradeRequest=nil end
+ if old.notice then if self.joinNotice==old.notice then self.joinNotice=nil end;old.notice:Destroy()end
+ if self.invitedId==old.id then native.Answer(self.invitedId,false);self.invitedId=nil end
+ self.bots[old.id]=nil
+ if self.bot==old then self.bot=self:activeBots()[1];settings.partner=self.bot and self.bot.name or''end
  if old and self.onBotChanged then self:onBotChanged(old)end
- if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end
- restoreFriendLabels()
- if self.joinNotice then self.joinNotice:Destroy();self.joinNotice=nil end
- localCall('Trade','cancel');tell('Bot removed')
+ if self.tradeState()and self.tradeState().partner:lower()==old.name:lower()then localCall('Trade','cancel')end
+ self:saveJoinedBots();self:updateBotStatus()
+ if self.refreshPlayersRoster then self:refreshPlayersRoster()end
+ if self.bot then self:updateFriendBoost()
+ else self.friendPercent=nil;if self.friendChip then self.friendChip:Destroy();self.friendChip=nil end;restoreFriendLabels()end
+ tell('Bot removed');return true
 end
-function app:spawnBot(name)
+function app:spawnBot(name,quiet,restored)
  name=tostring(name):match('^%s*(.-)%s*$'):gsub('^@+','');assert(name~='','Enter a username')
- settings.partner=name;settings.botLevel=nil;save(true)
- if self.bot then self:removeBot()end
- self.bot={name=name,id=-100}
- self.bot.player={Name=name,DisplayName=name,UserId=-100,Parent=P}
+ local joined=self:findBot(name);if joined then return self:selectBot(joined)end
+ settings.partner=name;save(true)
+ if self.collapseBotRoster then self:collapseBotRoster(true)end
+ self.bots=self.bots or{};self.botSequence=(self.botSequence or 99)+1
+ self.bot={name=name,id=-self.botSequence};self.bots[self.bot.id]=self.bot
+ self.bot.player={Name=name,DisplayName=name,UserId=self.bot.id,Parent=P}
+ if restored and restored.profile then
+  self.bot.profile=copied(restored.profile);self.bot.profileForgotten=restored.forgotten==true
+  if not self.bot.profileForgotten then self:rememberBotProfile(self.bot)end
+ elseif self.buildBotProfile then self:buildBotProfile(self.bot)end
+ self:saveJoinedBots()
  self:updateBotStatus()
  if self.onBotChanged then self:onBotChanged(nil,self.bot)end
  self:updateFriendBoost()
+ if quiet then self:resolveBotAvatar(self.bot);return self.bot end
  if self.friendPercent then
   require(clientModule('UI')).Toast('FRIEND BOOST +'..self.friendPercent..'% GEMS',Kit.C.green)
   self.lastFriendBoostToast='FRIEND BOOST +'..self.friendPercent..'% GEMS'
@@ -449,44 +483,110 @@ function app:spawnBot(name)
  if template then
   notice=template:Clone()
   if notice then
-   notice.Name='BotJoined';notice.AnchorPoint=Vector2.new(.5,0);notice.Size=UDim2.fromOffset(400,60);notice.Position=UDim2.new(.5,0,0,16);notice.Visible=true;notice.Parent=gui
+   notice.Name='BotJoined';notice.AnchorPoint=Vector2.new(.5,0);notice.Size=UDim2.fromOffset(400,60);notice.Position=UDim2.new(.5,0,0,16);notice.Visible=false
    avatar=notice:FindFirstChild('Face_1',true);label=notice:FindFirstChild('ToastTitle',true)
+   if avatar then avatar.Image=''end
+   notice.Parent=gui
    self.nativeJoinTemplate=true
   end
  end
  if not notice then
-  notice=make('Frame',gui,{Name='BotJoined',Size=UDim2.fromOffset(400,60),Position=UDim2.new(.5,-200,0,16),BackgroundColor3=Color3.fromRGB(18,21,29)})
+  notice=make('Frame',gui,{Name='BotJoined',Visible=false,Size=UDim2.fromOffset(400,60),Position=UDim2.new(.5,-200,0,16),BackgroundColor3=Color3.fromRGB(18,21,29)})
   make('UICorner',notice,{CornerRadius=UDim.new(0,8)})
-  avatar=make('ImageLabel',notice,{Name='Avatar',BackgroundTransparency=1,Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(12,12),Image='rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150'})
+  avatar=make('ImageLabel',notice,{Name='Avatar',BackgroundTransparency=1,Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(12,12),Image=''})
   make('UICorner',avatar,{CornerRadius=UDim.new(1,0)})
   label=text(notice,'@'..name..' joined you',60,0,328,60,20);label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
  end
  if label then label.Text='@'..name..' joined you'end
  self.joinNotice=notice
+ self.bot.notice=notice
  self:resolveBotAvatar(self.bot)
- task.delay(6,function()if notice.Parent then notice:Destroy()end end)
+ if self.refreshPlayersRoster then self:refreshPlayersRoster()end
  tell('Bot joined · local preview');return self.bot
 end
 local boostClock=0
 table.insert(app.connections,game:GetService('RunService').Heartbeat:Connect(function()
  if os.clock()-boostClock>.5 then boostClock=os.clock();app:updateFriendBoost()end
 end))
+function app:drawActiveBots(root,y,width)
+ if not self.tradeActiveOpen then return y end
+ local bots=self:activeBots()
+ button(root,'Remove ALL ('..#bots..')',0,y,width,32,function()self:removeAllBots();render()end,Color3.fromRGB(150,45,65)).Name='RemoveAllBots';y+=40
+ for _,bot in ipairs(bots)do
+  local row=make('Frame',root,{Name='ActiveBotRow',BackgroundTransparency=1,Position=UDim2.fromOffset(0,y),Size=UDim2.fromOffset(width,36)});row:SetAttribute('BotId',bot.id)
+  button(row,(self.bot==bot and'• 'or'')..'@'..bot.name,0,0,width-82,32,function()self:selectBot(bot);render()end,self.bot==bot and blue or surface).Name='SelectActiveBot'
+  local remove=button(row,'Remove',width-76,0,76,32,function()self:removeBot(bot.id);render()end);remove.Name='RemoveActiveBot';remove:SetAttribute('BotId',bot.id);y+=40
+ end
+ return y
+end
+function app:drawSavedBots(root,y,width)
+ local entries=self:savedBotProfiles()
+ button(root,(self.tradeSavedOpen and'Hide saved bots'or'Saved bots')..' ('..#entries..')',0,y,width,32,function()self.tradeSavedOpen=not self.tradeSavedOpen;render()end,self.tradeSavedOpen and blue or surface).Name='SavedBotsToggle';y+=40
+ if not self.tradeSavedOpen then return y end
+ if #entries==0 then text(root,'No saved bots. Join a bot to save its profile.',0,y,width,32,11);return y+40 end
+ local pages=math.ceil(#entries/4);local current=math.clamp(self.tradeSavedPage or 1,1,pages);self.tradeSavedPage=current
+ local holder=make('Frame',root,{Name='SavedBotList',Position=UDim2.fromOffset(0,y),Size=UDim2.fromOffset(width,math.min(4,#entries-(current-1)*4)*66),BackgroundTransparency=1})
+ local rowY=0
+ for index=(current-1)*4+1,math.min(current*4,#entries)do
+  local entry=entries[index];local profile=entry.profile
+  local card=make('Frame',holder,{Name='SavedBotRow',Position=UDim2.fromOffset(0,rowY),Size=UDim2.fromOffset(width,60),BackgroundColor3=surface});round(card);card:SetAttribute('BotName',entry.name)
+  local portrait=make('Frame',card,{Name='SavedBotPortrait',BackgroundTransparency=1,Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(36,36)})
+  ctx.sprite(portrait,profile.fav,false,{skin=false,Size=UDim2.fromScale(1,1)})
+  local name=text(card,'@'..entry.name,48,5,width-176,20,12);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
+  text(card,'LV '..profile.level..' · '..Kit.short(profile.power)..(profile.vipLevel>0 and' · VIP '..profile.vipLevel or' · No VIP'),48,26,width-176,30,10)
+  local join=button(card,'Join',width-120,12,54,34,function()self:spawnBot(entry.name);render()end,blue);join.Name='JoinSavedBot';join:SetAttribute('BotName',entry.name)
+  local remove=button(card,'Delete',width-60,12,54,34,function()self:forgetBotProfile(entry.name);render()end);remove.Name='DeleteSavedBot';remove:SetAttribute('BotName',entry.name)
+  rowY+=66
+ end
+ y+=rowY
+ if pages>1 then
+  button(root,'<',0,y,36,28,function()self.tradeSavedPage=math.max(1,current-1);render()end)
+  text(root,current..' / '..pages,44,y,width-88,28,11)
+  button(root,'>',width-36,y,36,28,function()self.tradeSavedPage=math.min(pages,current+1);render()end);y+=36
+ end
+ return y+4
+end
 local function tradePage()
- text(page,'Trade bot · Local',0,0,W,24,14)
- local target=box(page,settings.partner or'',0,32,W,36);target.PlaceholderText='Username';target.Name='TradeBotUsername'
- local half=(W-8)/2
- local join=button(page,'Bot join',0,80,half,36,function()app:spawnBot(target.Text)end,blue);join.Name='TradeBotJoin'
- local remove=button(page,'Remove bot',half+8,80,half,36,function()app:removeBot()end);remove.Name='TradeBotRemove'
- button(page,'Bot invites you',0,126,half,36,function()app:inviteBot()end,blue)
- button(page,'Open Trade',half+8,126,half,36,function()app:openTrade(target.Text)end)
- button(page,'Partner Ready',0,172,half,36,function()app:partnerReady()end)
- button(page,'Cancel Trade',half+8,172,half,36,function()localCall('Trade','cancel')end)
- local botStatus=text(page,app.bot and('@'..app.bot.name..' · +5% · available in Gift')or'No bot joined',0,216,W,24,11);botStatus.Name='TradeBotStatus'
- text(page,'After Accept: bot Ready in 2 seconds. Both Ready: native completion screen.',0,245,W,36,11)
- button(page,'Open Bag',0,288,half,34,function()openNative('Item')end)
- button(page,'Open Pets',half+8,288,half,34,function()openNative('Pet')end)
- button(page,'Open Gear',0,332,half,34,function()openNative('Gear')end)
- button(page,'Open Heroes',half+8,332,half,34,function()openNative('Units')end).Name='TradeOpenHeroes'
+ local root=make('ScrollingFrame',page,{Name='TradeTools',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.fromOffset(0,434),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y})
+ local width=W-8;local half=(width-8)/2
+ text(root,'Trade bot - Local',0,0,width,24,14)
+ local target=box(root,settings.partner or'',0,32,width,36);target.PlaceholderText='Username';target.Name='TradeBotUsername'
+ local function ensureBot()
+  local name=target.Text:match('^%s*(.-)%s*$'):gsub('^@+','')
+  assert(name~='','Enter a username')
+  if not app.bot or app.bot.name~=name then app:spawnBot(name)end
+  return app.bot
+ end
+ button(root,'Bot join',0,76,half,36,function()app:spawnBot(target.Text);render()end,blue).Name='TradeBotJoin'
+ button(root,'Bot invites you',half+8,76,half,36,function()ensureBot();app:inviteBot()end).Name='TradeInvite'
+ button(root,'Open Trade',0,120,half,36,function()local bot=ensureBot();app:openTrade(bot.name)end,blue).Name='TradeOpen'
+ button(root,'Remove bots ('..#app:activeBots()..')',half+8,120,half,36,function()app.tradeActiveOpen=not app.tradeActiveOpen;render()end).Name='TradeBotRemove'
+ button(root,settings.tradeAutoAccept and'Bot Auto Accept: ON'or'Bot Auto Accept: OFF',0,164,width,32,function()app:setTradeAutoAccept(not settings.tradeAutoAccept);render()end,settings.tradeAutoAccept and blue or surface).Name='TradeAutoAccept'
+ text(root,'ON: bot accepts after 3 seconds. OFF: use Partner Ready.',0,200,width,26,10)
+ button(root,'Partner Ready',0,232,half,34,function()app:partnerReady()end)
+ button(root,'Cancel Trade',half+8,232,half,34,function()localCall('Trade','cancel')end)
+ text(root,app.bot and('@'..app.bot.name..' - +5% - available in Gift')or'No bot joined',0,274,width,24,11).Name='TradeBotStatus'
+ button(root,app.tradeProfileOpen and'Hide bot settings'or'Bot settings',0,306,half,32,function()app.tradeProfileOpen=not app.tradeProfileOpen;render()end,app.tradeProfileOpen and blue or surface).Name='TradeProfileToggle'
+ button(root,'Open Players',half+8,306,half,32,function()app:openPlayersRoster()end).Name='OpenPlayersRoster'
+ local y=346
+ if app.tradeProfileOpen then
+  button(root,settings.botRosterEnabled and'Bot in Players: ON'or'Bot in Players: OFF',0,y,width,32,function()app:setBotRoster(not settings.botRosterEnabled);render()end,settings.botRosterEnabled and blue or surface).Name='BotRosterToggle';y+=40
+  button(root,settings.botRandomProfile and'Random profile: ON'or'Random profile: OFF',0,y,width,32,function()app:setBotRandom(not settings.botRandomProfile);render()end,settings.botRandomProfile and blue or surface).Name='BotRandomToggle';y+=40
+  text(root,'Level',0,y,half,18,11);text(root,'Power (e.g. 200.5K)',half+8,y,half,18,11);y+=22
+  local profile=app.bot and app.bot.profile
+  local level=box(root,profile and profile.level or settings.botManualLevel or 120,0,y,half,32);level.Name='BotLevelInput'
+  local power=box(root,profile and profile.power or settings.botManualPower or 180000,half+8,y,half,32);power.Name='BotPowerInput';y+=40
+  level.TextEditable=not settings.botRandomProfile;power.TextEditable=not settings.botRandomProfile
+  local apply=button(root,'Apply manual stats',0,y,width,32,function()app:setBotManual(level.Text,power.Text);render()end);apply.Name='ApplyBotStats';apply.Interactable=not settings.botRandomProfile;y+=40
+  text(root,profile and(Defs.Chars[profile.fav].name..' - LV '..profile.level..' - '..Kit.short(profile.power)..((profile.vipLevel or 0)>0 and' - VIP '..profile.vipLevel or' - No VIP'))or'New names: Secret, Lv 90-170, Power 110.1K-300.2K. No VIP 30%; VIP 1-4 each 17.5%.',0,y,width,36,10).Name='BotProfileSummary';y+=44
+ end
+ y=app:drawActiveBots(root,y,width)
+ y=app:drawSavedBots(root,y,width)
+ button(root,'Open Bag',0,y,half,34,function()openNative('Item')end)
+ button(root,'Open Pets',half+8,y,half,34,function()openNative('Pet')end);y+=42
+ button(root,'Open Gear',0,y,half,34,function()openNative('Gear')end)
+ button(root,'Open Heroes',half+8,y,half,34,function()openNative('Units')end).Name='TradeOpenHeroes'
+ root.CanvasSize=UDim2.fromOffset(0,y+42)
 end
 
 local dupeGroup='Units'

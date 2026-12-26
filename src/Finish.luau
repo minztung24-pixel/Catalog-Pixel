@@ -82,6 +82,7 @@ app.navigate=function(cat,sub)rememberScroll();category=cat;subtype=sub=='PetSki
 app.drawBag=function()openNative('Item')end
 for key,value in pairs(settings.hud or{})do pcall(app.applyHUD,app,key,value)end
 app:installRoutes()
+app:restoreJoinedBots()
 app:setLayout(layout)
 if settings.patch.petId~=nil or settings.patch.petSkinOn or settings.patch.petSkinHide then task.defer(updatePetView)end
 return app

@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "finished": true,
+  "checks": {
+    "Trade identity fix and Auto Accept continue to work": {
+      "ok": true
+    },
+    "Native row actions select the matching negative bot ID and open its Trade after three seconds": {
+      "ok": true
+    },
+    "Individual Remove and Remove ALL UI affect joined bots only and persist after reload": {
+      "ok": true
+    },
+    "Reload restores every joined name, selected bot and exact profile; forgetting history stays separate": {
+      "ok": true
+    },
+    "Removing another bot preserves pending request, active Trade and offer": {
+      "ok": true
+    },
+    "Three joined bots have distinct IDs and joining an existing case-folded name is idempotent": {
+      "ok": true
+    },
+    "Every active bot appears in Gift and roster; avatars finish after selection changes": {
+      "ok": true
+    }
+  },
+  "version": "2.3.23",
+  "applied": true,
+  "settingsUnchanged": true,
+  "errors": [],
+  "appliedVersion": "2.3.23",
+  "clientSha256": "ad7867c2dc5ae8dc475c78d75957b59a9f637a7fe1b3aa6abca42c0553f78d58",
+  "nativeTradeBackup": {
+    "path": "backups/trade-ui-20261226-v941.zip",
+    "moduleCount": 303,
+    "placeVersion": 941,
+    "hashesVerified": true,
+    "captureErrors": 0
+  },
+  "limitations": [
+    "Test controls invoke the actual GUI Activated handlers programmatically; physical clicks for this new bot list have not been user-confirmed.",
+    "The separate Trade UI archive is a recovery snapshot, not an automatic replacement after arbitrary game API changes."
+  ]
+}

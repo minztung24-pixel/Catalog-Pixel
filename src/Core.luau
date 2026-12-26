@@ -1,4 +1,4 @@
--- Catalog Pixel local catalog. v2.3.16
+-- Catalog Pixel local catalog. v2.3.24
 local P=game:GetService('Players')
 local player=P.LocalPlayer
 local RS=game:GetService('ReplicatedStorage')
@@ -18,6 +18,8 @@ local function clientModule(name)
  assert(node and node:IsA('ModuleScript'),'Native module missing: '..name)
  clientModules[name]=node;return node
 end
+local carriedBot=env.APLPreview and env.APLPreview.bot
+carriedBot=carriedBot and not carriedBot.profileForgotten and {name=carriedBot.name,profile=carriedBot.profile and table.clone(carriedBot.profile)}or nil
 if env.APLPreview and type(env.APLPreview.close)=='function'then env.APLPreview:close()end
 if env.APLPreview and type(env.APLPreview.abort)=='function'then env.APLPreview:abort()end
 for _,old in ipairs(player.PlayerGui:GetChildren())do
@@ -47,14 +49,18 @@ local function findContext(module)
  for _,f in pairs(require(module))do local c=scan(f,0);if c then contextCache[module]=c;return c end end
 end
 local liveRoot=require(clientModule('UI'))
-local ctx=findContext(clientModule('TradeUI'))or findContext(clientModule('TeamUI'))
+local function optionalContext(name)
+ local ok,result=pcall(function()return findContext(clientModule(name))end)
+ return ok and result or nil
+end
+local ctx=optionalContext('TradeUI')or optionalContext('TeamUI')
 if not ctx then
  local liveHud=require(clientModule('Hud'))
  ctx={hud=liveHud.Frame(),data=liveRoot.Data,sprite=liveRoot.Sprite,gradeBadge=liveRoot.GradeBadge,
   blackout=liveRoot.Blackout,banner=liveRoot.Banner,medalSource=liveRoot.MedalSource,closeAll=liveRoot.CloseAll}
 end
 assert(ctx and ctx.hud and type(ctx.data)=='function'and ctx.data(),'Wait for the game interface to finish loading')
-local app={version='2.3.16',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
+local app={version='2.3.24',connections={},hudValues={},dead=false,modules={},initialized={},errors={},restoreCallbacks={}}
 app.clientModule=clientModule
 function app:abort()
  if self.dead then return end;self.dead=true
@@ -247,7 +253,7 @@ function app:spawnUnit(key,n,level)
  if state.owned[key]==nil then state.owned[key]=0;n-=1 end
  state.lv[key]=math.clamp(math.floor(tonumber(level or opts.unitLevel)or 80),1,80)
  state.evo[key]=state.lv[key]>60 or state.evo[key]==true or Defs.Chars[key].born==true
- state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes Â· max +5');return state.dupes[key]
+ state.owned[key]=math.min(5,state.owned[key]);state.dupes[key]=math.min(math.max(0,5-state.owned[key]),(state.dupes[key]or 0)+n);save(true);tell('Spawned in Heroes · max +5');return state.dupes[key]
 end
 function app:add(kind,key,n)
  n=amount(n or opts.amount);local ids={}

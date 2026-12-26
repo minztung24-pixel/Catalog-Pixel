@@ -1,0 +1,91 @@
+{
+  "gearType": "eq_wb_carapace",
+  "gearViewId": 395545,
+  "errors": [],
+  "applied": true,
+  "appliedVersion": "2.3.22",
+  "finished": true,
+  "settingsUnchanged": true,
+  "version": "2.3.22",
+  "ok": true,
+  "checks": {
+    "Manual HUD Power sync updates only own roster and restores on OFF": {
+      "ok": true
+    },
+    "OFF permits clearing exact type; undo restores lock state consistently": {
+      "ok": true
+    },
+    "Clear type and Clear ALL preserve locked ID and equipped slot": {
+      "ok": true
+    },
+    "Team replacements use the same lock and S policy": {
+      "ok": true
+    },
+    "Lock and replacement rolls survive script reload": {
+      "ok": true
+    },
+    "OFF hides rows but preserves cooldown and native rows stay hidden": {
+      "ok": true
+    },
+    "Saved list Join Delete paging and Mini use actual UI callbacks": {
+      "ok": true
+    },
+    "Cold Open Trade and repeated cancel reopen use executor input identity": {
+      "ok": true
+    },
+    "Base capacity ignores preview VIP and pass bonuses are independent": {
+      "ok": true
+    },
+    "Secret profiles randomize within correlated ranges and manual inputs persist": {
+      "ok": true
+    },
+    "Lock uses native lk flag and protects only replacement copies": {
+      "ok": true
+    },
+    "No VIP is weighted at thirty percent; other ranks are seventeen point five": {
+      "ok": true
+    },
+    "Application errors remain empty": {
+      "ok": true
+    },
+    "Every native gear type supports replacement S 97 to 99": {
+      "ok": true
+    },
+    "Delete saved profiles persists and never removes the active bot": {
+      "ok": true
+    },
+    "Trade Auto Accept is opt-in and uses three seconds": {
+      "ok": true
+    },
+    "Saved bot profiles reuse exact portraits stats and VIP across names and reload": {
+      "ok": true
+    },
+    "Replacement S is 97 to 99 while ordinary spawn keeps native random range": {
+      "ok": true
+    },
+    "Pending roster Trade is cancelled by Cancel, bot removal and replacement": {
+      "ok": true
+    },
+    "Native In This Server renders VIP ranks 1 to 15 and one Secret bot row": {
+      "ok": true
+    }
+  },
+  "vipSampleCounts": {
+    "1": 2024,
+    "0": 3633,
+    "3": 2134,
+    "2": 2053,
+    "4": 2156
+  },
+  "gearTypes": 179,
+  "nativeErrors": [],
+  "clientBytes": 217537,
+  "clientSha256": "79280c12ae676f1885191ba43ea98f7815c3b1357e14af574c720fbd378d7cac",
+  "validatedAt": "2026-12-26T00:48:38.054717+00:00",
+  "delivery": "Local standalone 2.3.22; GitHub remains 2.3.21",
+  "reproducedCause": "Native UI.closeAll lazy require fails at executor identity 8; identical call succeeds at game UI identity 2",
+  "limitations": [
+    "Local preview; no real trade request or server inventory mutation."
+  ],
+  "physicalInputUserConfirmed": true
+}
