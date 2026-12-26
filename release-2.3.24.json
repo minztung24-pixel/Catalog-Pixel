@@ -1,0 +1,11 @@
+{
+  "version": "2.3.24",
+  "clientRevision": "fc1c34de29ceb7e2a7c9b37c6dc6c97c87005fe9",
+  "clientBlob": "d35521e9346eeea5bb0895da58032cb87d72d0a8",
+  "clientSha256": "deb09d8f954d94c519e366c30c02208d6862db5826b1e3c6ba51f63527309b83",
+  "entrypoint": "catalog-pixel-2.3.24.lua",
+  "standalone": "catalog-pixel-2.3.24-standalone.lua",
+  "validation": "validation-2.3.24.json",
+  "passedChecks": 18,
+  "tradeBackup": "Embedded layout and controller; automatic failover, no extra UI download"
+}

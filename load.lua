@@ -1,5 +1,5 @@
-local version='2.3.21'
-local revision='5c3c664fa0aa1850504eb18b5a463addccf49d2e'
+local version='2.3.24'
+local revision='fc1c34de29ceb7e2a7c9b37c6dc6c97c87005fe9'
 local path='catalog-pixel-client-'..version..'-'..revision:sub(1,12)..'.lua'
 local source,chunk
 local function valid(value)return type(value)=='string'and value:match('^%-%- Catalog Pixel local catalog%. v([%d%.]+)')==version end
@@ -11,3 +11,4 @@ if not chunk then
  if type(writefile)=='function'then pcall(writefile,path,source)end
 end
 return chunk()
+
