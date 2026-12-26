@@ -1,0 +1,11 @@
+{
+  "version": "2.3.25",
+  "clientRevision": "5dc8704b3f0993a540fbd8d699bcab5163cd7db5",
+  "clientBlob": "e2d8db5e879d3a232bae60ad89addf9266ab3267",
+  "clientSha256": "12335ae536e2ebcd60a355043781737e2840c88c8ab3119d7232f9ecdf649a88",
+  "entrypoint": "catalog-pixel-2.3.25.lua",
+  "standalone": "catalog-pixel-2.3.25-standalone.lua",
+  "validation": "validation-2.3.25.json",
+  "passedChecks": 13,
+  "tradeUI": "Current native game Trade UI only; saved renderer and switch removed"
+}
